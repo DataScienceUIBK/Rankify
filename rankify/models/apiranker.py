@@ -130,6 +130,8 @@ class APIRanker(BaseRanking):
         order and are appended after the ranked ones.
         """
         sent = document.contexts[:ASSETFEED_MAX_DOCUMENTS]
+        if not sent:
+            return
         payload = {
             "model": self.model_name,
             "query": document.question.question,
@@ -145,6 +147,8 @@ class APIRanker(BaseRanking):
             context = sent[result["index"]]
             context.score = result.get("relevance_score", 0.0)
             reordered.append(context)
+        # Keep any context the response did not return, so none is dropped.
+        reordered += [c for c in sent if c not in reordered]
         document.reorder_contexts = reordered + document.contexts[ASSETFEED_MAX_DOCUMENTS:]
 
     def _format_payload(self, query: str, contexts: List[Context]) -> str:

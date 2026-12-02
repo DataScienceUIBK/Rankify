@@ -50,8 +50,16 @@ class AssetFeedRerankerTest(unittest.TestCase):
         body = json.loads(post.call_args.kwargs["data"])
         self.assertEqual(len(body["documents"]), ASSETFEED_MAX_DOCUMENTS)
         self.assertEqual(body["top_n"], ASSETFEED_MAX_DOCUMENTS)
-        self.assertEqual(len(document.reorder_contexts), 2 + 5)
-        self.assertEqual(document.reorder_contexts[2].id, str(ASSETFEED_MAX_DOCUMENTS))
+        ids = [c.id for c in document.reorder_contexts]
+        self.assertEqual(ids[:2], ["1", "0"])
+        self.assertEqual(len(ids), ASSETFEED_MAX_DOCUMENTS + 5)
+        self.assertEqual(ids[-5:], [str(i) for i in range(ASSETFEED_MAX_DOCUMENTS, ASSETFEED_MAX_DOCUMENTS + 5)])
+
+    def test_empty_contexts_makes_no_request(self):
+        document = Document(question=Question("q"), answers=Answer([]), contexts=[])
+        with patch("rankify.models.apiranker.requests.post") as post:
+            self._ranker().rank([document])
+        post.assert_not_called()
 
 
 if __name__ == "__main__":
