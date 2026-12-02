@@ -13,11 +13,15 @@ import json
 import copy
 from tqdm import tqdm  # Import tqdm for progress tracking
 
+# The AssetFeed rerank endpoint accepts at most 100 documents per request.
+ASSETFEED_MAX_DOCUMENTS = 100
+
+
 class APIRanker(BaseRanking):
     """
     A ranking model that leverages external API-based ranking services.
 
-    This class interacts with various API providers (e.g., `cohere`, `jina`, `voyage`, `mixedbread.ai`)
+    This class interacts with various API providers (e.g., `cohere`, `jina`, `voyage`, `mixedbread.ai`, `assetfeed`)
     to perform re-ranking of retrieved passages based on query relevance.
 
     Attributes:
@@ -105,6 +109,9 @@ class APIRanker(BaseRanking):
             ```
         """
         for doc in tqdm(documents, desc="Reranking Documents"):
+            if self.api_provider == "assetfeed":
+                self._rank_assetfeed(doc)
+                continue
             query = doc.question.question
             payload = self._format_payload(query, doc.contexts)
             response = requests.post(self.url, headers=self.headers, data=payload)
@@ -112,6 +119,37 @@ class APIRanker(BaseRanking):
             self._parse_response(response_data, doc)
         
         return documents
+
+    def _rank_assetfeed(self, document: Document) -> None:
+        """
+        Reranks one document with the AssetFeed API.
+
+        The API returns ``{"results": [{"index", "relevance_score"}]}`` without the
+        document text, so results are mapped back by index. Only the first
+        ``ASSETFEED_MAX_DOCUMENTS`` contexts are sent; any further contexts keep their
+        order and are appended after the ranked ones.
+        """
+        sent = document.contexts[:ASSETFEED_MAX_DOCUMENTS]
+        if not sent:
+            return
+        payload = {
+            "model": self.model_name,
+            "query": document.question.question,
+            "documents": [context.text for context in sent],
+            "top_n": len(sent),
+        }
+        response = requests.post(self.url, headers=self.headers, data=json.dumps(payload))
+        response.raise_for_status()
+        results = response.json().get("results", [])
+
+        reordered = []
+        for result in results:
+            context = sent[result["index"]]
+            context.score = result.get("relevance_score", 0.0)
+            reordered.append(context)
+        # Keep any context the response did not return, so none is dropped.
+        reordered += [c for c in sent if c not in reordered]
+        document.reorder_contexts = reordered + document.contexts[ASSETFEED_MAX_DOCUMENTS:]
 
     def _format_payload(self, query: str, contexts: List[Context]) -> str:
         """
