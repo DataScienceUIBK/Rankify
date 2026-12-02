@@ -15,6 +15,7 @@ API-based rerankers provide high-quality reranking without local GPU requirement
 | Jina | rerank | jina-reranker-v1-base-en |
 | Voyage | rerank | rerank-lite-1 |
 | MixedBread.ai | reranking | mxbai-rerank-large-v1 |
+| AssetFeed | rerank | assetfeed/assetfeed-rerank-v1 |
 
 ## Setup
 
@@ -23,6 +24,7 @@ Get API keys from each provider:
 - [Jina AI](https://jina.ai/)
 - [Voyage AI](https://www.voyageai.com/)
 - [MixedBread.ai](https://www.mixedbread.ai/)
+- [AssetFeed](https://assetfeed.com/api-keys)
 
 ## Cohere Reranker
 
@@ -82,6 +84,19 @@ reranker = Reranking(
 reranked = reranker.rank([document])
 ```
 
+## AssetFeed Reranker
+
+[AssetFeed reranker](https://assetfeed.com/models/reranker) takes up to 100 documents per request, so only the first 100 contexts of a document are sent. Contexts beyond that keep their order and are placed after the ranked ones.
+
+```python
+reranker = Reranking(
+    method="apiranker",
+    model_name="assetfeed",
+    api_key="your-assetfeed-api-key"
+)
+reranked = reranker.rank([document])
+```
+
 ## Environment Variables
 
 Store API keys securely:
@@ -94,6 +109,7 @@ os.environ["COHERE_API_KEY"] = "your-key"
 os.environ["JINA_API_KEY"] = "your-key"
 os.environ["VOYAGE_API_KEY"] = "your-key"
 os.environ["MIXEDBREAD_API_KEY"] = "your-key"
+os.environ["ASSETFEED_API_KEY"] = "your-key"
 
 # Use in code
 reranker = Reranking(

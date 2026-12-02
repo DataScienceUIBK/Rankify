@@ -1,6 +1,6 @@
 # API Reranker
 
-The API Reranker provides integration with external reranking APIs including Cohere, Jina, Voyage, and MixedBread.ai.
+The API Reranker provides integration with external reranking APIs including Cohere, Jina, Voyage, MixedBread.ai, and AssetFeed.
 
 ## Supported Providers
 
@@ -10,6 +10,7 @@ The API Reranker provides integration with external reranking APIs including Coh
 | Jina | Yes | jina-reranker-v1-base-en |
 | Voyage | Yes | rerank-lite-1 |
 | MixedBread.ai | Yes | mxbai-rerank-large-v1 |
+| AssetFeed | Yes | assetfeed/assetfeed-rerank-v1 |
 
 ## Usage
 

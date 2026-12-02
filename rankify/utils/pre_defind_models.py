@@ -305,6 +305,7 @@ URL ={
     "jina": {'url': "https://api.jina.ai/v1/rerank" , 'model_name':"jina-reranker-v1-base-en"},
     "voyage": {'url': "https://api.voyageai.com/v1/rerank" , 'model_name':"rerank-lite-1"},
     "mixedbread.ai": {'url': "https://api.mixedbread.ai/v1/reranking" , 'model_name':"mixedbread-ai/mxbai-rerank-large-v1"},
+    "assetfeed": {'url': "https://api.assetfeed.com/api/v1/models/rerank" , 'model_name':"assetfeed/assetfeed-rerank-v1"},
 }
 
 
