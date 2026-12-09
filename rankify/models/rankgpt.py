@@ -163,35 +163,26 @@ class RankGPT(BaseRanking):
         """
         Applies sliding window ranking with detailed logging.
         """
-        #print(f"   🪟 Starting sliding windows: {rank_start}-{rank_end}, window={window_size}, step={step}")
-        
-        item.reorder_contexts = item.contexts
+        if window_size <= 0 or step <= 0 or step > window_size:
+            raise ValueError("window_size and step must be positive, with step <= window_size")
+
+        rank_end = min(rank_end, len(item.contexts))
         item = copy.copy(item)
         item.reorder_contexts = item.contexts.copy()
-        
-        # Calculate total windows
-        total_windows = 0
-        temp_end = rank_end
-        temp_start = rank_end - window_size
-        while temp_start >= rank_start:
-            temp_start = max(temp_start, rank_start)
-            total_windows += 1
-            temp_end = temp_end - step
-            temp_start = temp_start - step
-        
-        #print(f"   📊 Will process {total_windows} windows")
-        
-        # Process windows with detailed logging
-        window_num = 0
+
+        # Work from the tail towards the head so promoted passages can
+        # participate in the next overlapping window.
+        windows = []
         end_pos = rank_end
-        start_pos = rank_end - window_size
-        
-        while start_pos >= rank_start:
-            start_pos = max(start_pos, rank_start)
-            window_num += 1
-            
-            #print(f"\n     🔹 Window {window_num}/{total_windows}: [{start_pos}:{end_pos}] ({end_pos-start_pos} items)")
-            
+        while end_pos > rank_start:
+            start_pos = max(end_pos - window_size, rank_start)
+            windows.append((start_pos, end_pos))
+            if start_pos == rank_start:
+                break
+            end_pos -= step
+
+        # Process windows with detailed logging
+        for window_num, (start_pos, end_pos) in enumerate(windows, start=1):
             # Log memory before window processing
             mem_before_window = self._log_gpu_memory(f"Before Window {window_num}")
             window_start_time = time.time()
@@ -200,7 +191,7 @@ class RankGPT(BaseRanking):
                 item=item, 
                 rank_start=start_pos, 
                 rank_end=end_pos,
-                window_info=f"{window_num}/{total_windows}"
+                window_info=f"{window_num}/{len(windows)}"
             )
             
             window_time = time.time() - window_start_time
@@ -212,11 +203,6 @@ class RankGPT(BaseRanking):
             #     print(f"     ⏱️  Window {window_num} completed in {window_time:.3f}s (Δ{mem_delta:+.3f}GB)")
             # else:
             #     print(f"     ⏱️  Window {window_num} completed in {window_time:.3f}s")
-            
-            end_pos = end_pos - step
-            start_pos = start_pos - step
-            
-        #print(f"   ✅ All {total_windows} windows completed")
         return item.reorder_contexts
 
     def permutation_pipeline(self, item=None, rank_start=0, rank_end=100, window_info=""):
@@ -435,11 +421,11 @@ class RankGPT(BaseRanking):
     # Keep all existing methods unchanged
     def create_permutation_instruction(self, item=None, rank_start=0, rank_end=100):
         query = item.question.question
-        num = len(item.contexts[rank_start: rank_end])
+        num = len(item.reorder_contexts[rank_start: rank_end])
         max_length = 300
         messages = self.get_prefix_prompt(query, num)
         rank = 0
-        for hit in item.contexts[rank_start: rank_end]:
+        for hit in item.reorder_contexts[rank_start: rank_end]:
             rank += 1
             content = hit.text
             content = content.replace("Title: Content: ", "")
@@ -463,7 +449,7 @@ class RankGPT(BaseRanking):
         except ValueError:
             return item
         response = self.remove_duplicate(response)
-        cut_range = item.contexts[rank_start:rank_end]
+        cut_range = item.reorder_contexts[rank_start:rank_end]
         original_rank = [tt for tt in range(len(cut_range))]
         response = [ss for ss in response if ss in original_rank]
         response = response + [tt for tt in original_rank if tt not in response]
