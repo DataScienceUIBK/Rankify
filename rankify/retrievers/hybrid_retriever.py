@@ -23,6 +23,7 @@ Example:
 from typing import List, Optional, Dict, Any, Tuple, Union
 from dataclasses import dataclass
 from collections import defaultdict
+from math import isfinite
 
 from rankify.dataset.dataset import Document, Context
 
@@ -87,9 +88,11 @@ class HybridRetriever:
             sparse: Sparse retrieval method (bm25)
             dense: Dense retrieval method(s) (dpr, bge, ance, colbert, contriever)
             fusion: Fusion strategy - "rrf", "weighted", or "interleave"
-            weights: Optional weights for each retriever [sparse_weight, dense_weight(s)...]
+            weights: Optional weights for each retriever [sparse_weight, dense_weight(s)...].
+                RRF normalizes them to relative contributions; equal weights retain
+                standard RRF scores.
             n_docs: Number of documents to retrieve from each method
-            rrf_k: RRF parameter k (default 60, higher = more emphasis on top ranks)
+            rrf_k: RRF parameter k (default 60, higher values reduce rank differences)
             index_type: Index type (wiki, custom, etc.)
             sparse_index_folder: Path to sparse index
             dense_index_folder: Path to dense index
@@ -109,13 +112,24 @@ class HybridRetriever:
         num_retrievers = 1 + len(self.dense_methods)  # 1 sparse + N dense
         
         # Set up weights
-        if weights:
+        if weights is not None:
             if len(weights) != num_retrievers:
                 raise ValueError(f"Expected {num_retrievers} weights, got {len(weights)}")
             self.weights = weights
         else:
             # Equal weights by default
             self.weights = [1.0 / num_retrievers] * num_retrievers
+
+        if self.fusion == "rrf":
+            if any(not isfinite(weight) or weight < 0 for weight in self.weights):
+                raise ValueError("RRF weights must be finite and non-negative")
+            total_weight = sum(self.weights)
+            if total_weight <= 0 or not isfinite(total_weight):
+                raise ValueError("RRF weights must have a positive finite sum")
+            # Keep the historical RRF score scale for equal weights.
+            self._rrf_weights = [
+                num_retrievers * weight / total_weight for weight in self.weights
+            ]
         
         # Lazy initialization
         self._sparse_retriever = None
@@ -227,17 +241,17 @@ class HybridRetriever:
         """
         Reciprocal Rank Fusion.
         
-        RRF score = sum(1 / (k + rank_i)) for each retriever
-        Higher k values give more weight to top-ranked results.
+        RRF score = sum(normalized_weight_i / (k + rank_i)) for each retriever.
+        Here ranks are one-based and normalized weights sum to the number of retrievers.
         """
         # Track RRF scores by document ID
         rrf_scores: Dict[str, float] = defaultdict(float)
         context_map: Dict[str, Context] = {}
         
-        for result in results:
+        for weight, result in zip(self._rrf_weights, results):
             for rank, ctx in enumerate(result.contexts):
                 doc_id = ctx.id if ctx.id else ctx.text[:100]  # Use text prefix if no ID
-                rrf_score = 1.0 / (self.rrf_k + rank + 1)
+                rrf_score = weight / (self.rrf_k + rank + 1)
                 rrf_scores[doc_id] += rrf_score
                 context_map[doc_id] = ctx
         
