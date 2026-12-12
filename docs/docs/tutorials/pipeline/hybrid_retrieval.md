@@ -44,7 +44,7 @@ retriever = HybridRetriever(
     sparse="bm25",
     dense="bge",
     fusion="rrf",
-    rrf_k=60,  # Higher = more weight on top ranks
+    rrf_k=60,  # Higher values reduce differences between ranks
 )
 ```
 
@@ -140,7 +140,7 @@ Score: 0.0275 - Self-attention is the key mechanism in transformers...
 | `sparse` | `"bm25"` | Sparse retriever method |
 | `dense` | `"bge"` | Dense retriever(s) |
 | `fusion` | `"rrf"` | Fusion strategy |
-| `weights` | Equal | Weights for each retriever |
+| `weights` | Equal | Relative weights for each retriever in RRF or weighted score fusion; RRF normalizes them and preserves the standard score scale for equal weights |
 | `n_docs` | `100` | Documents per retriever |
 | `rrf_k` | `60` | RRF parameter |
 
