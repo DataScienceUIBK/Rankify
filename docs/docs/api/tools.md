@@ -25,6 +25,24 @@ results = search_tool.forward("What is RAG in NLP?", num_result=10)
 print(results)
 ```
 
+### Search providers
+
+`search_provider` picks the backend. The default is `'serper'`, which reads `SERPER_API_KEY` and `SERPER_API_URL` from the environment when no key is passed.
+
+`'keenable'` uses the [Keenable search API](https://docs.keenable.ai/api-reference/search) and reads `KEENABLE_API_KEY` when no key is passed. To try it without a key, set `KEENABLE_KEYLESS=1`; keyless calls are rate-limited per IP address. Results come back in the same `organic` shape (title, link, snippet), so the rest of the pipeline is unchanged.
+
+```python
+search_tool = WebSearchTool(search_provider='keenable')  # uses KEENABLE_API_KEY
+```
+
+The online retriever takes the same option:
+
+```python
+from rankify.retrievers.retriever import Retriever
+
+retriever = Retriever(method="online", n_docs=5, search_provider="keenable")
+```
+
 ## API Reference
 
 ::: rankify.tools.Tools

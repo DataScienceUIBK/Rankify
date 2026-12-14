@@ -6,6 +6,7 @@ import nest_asyncio
 from rankify.tools.websearch.context.build_search_context import build_search_context
 from rankify.tools.websearch.serp.SearchAPIClient import SearchAPIClient
 from rankify.tools.websearch.serp.SerperApiClient import SerperApiClient
+from rankify.tools.websearch.serp.KeenableApiClient import KeenableApiClient
 # noinspection PyTypeHints
 
 
@@ -85,7 +86,7 @@ class WebSearchTool(Tool):
         """
         Instantiate a search API client to fetch SERP results from a SERP provider e.g., SERPER.dev.
         Args:
-            search_provider (str): The name of the search provider.
+            search_provider (str): The name of the search provider: 'serper' (default) or 'keenable'.
             Api_key (str): The API key for the search provider. Can be stored and loaded from env vars.
         Returns:
             SearchAPIClient: An instance of the search API client. E.g., SerpAPIClient.
@@ -93,6 +94,8 @@ class WebSearchTool(Tool):
         if search_provider.lower() == 'serper':
             #print(api_key)
             return SerperApiClient(api_key=api_key)
+        elif search_provider.lower() == 'keenable':
+            return KeenableApiClient(api_key=api_key)
         else:
             raise ValueError(f'Invalid search provider{search_provider}')
 
@@ -118,5 +121,5 @@ class WebSearchTool(Tool):
         """
         Performs time-consuming setup operations here e.g., model loading.
         """
-        self.search_client = self.create_search_api(api_key=self.search_provider_api_key)
+        self.search_client = self.create_search_api(self.search_provider, api_key=self.search_provider_api_key)
         self.is_initialized = True

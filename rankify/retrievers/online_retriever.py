@@ -24,10 +24,11 @@ class OnlineRetriever:
         api_key: str = None,
         chunk_size: int = 500,
         chunk_overlap: int = 50,
+        search_provider: str = "serper",
         **kwags
     ) -> None:
         self.n_docs = n_docs
-        self.searcher = WebSearchTool(search_provider_api_key=api_key)
+        self.searcher = WebSearchTool(search_provider=search_provider, search_provider_api_key=api_key)
         self.tokenizer = SimpleTokenizer()
         self.chunker = Chunker(
             chunk_size=chunk_size,
