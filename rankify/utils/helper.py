@@ -25,9 +25,9 @@ def get_dtype(
         if device == "cpu":
             dtype = torch.float32
         if not isinstance(dtype, torch.dtype):
-            if dtype == "fp16" or "float16":
+            if dtype in ("fp16", "float16"):
                 dtype = torch.float16
-            elif dtype == "bf16" or "bfloat16":
+            elif dtype in ("bf16", "bfloat16"):
                 dtype = torch.bfloat16
             else:
                 dtype = torch.float32
