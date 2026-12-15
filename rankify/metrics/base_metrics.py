@@ -1,4 +1,6 @@
 import re
+import string
+import unicodedata
 import numpy as np
 import collections
 import math
@@ -21,7 +23,12 @@ def normalize_answer(s):
         return re.sub(r'\b(a|an|the)\b', ' ', text)
 
     def remove_punctuation(text):
-        return re.sub(r'[^a-z0-9 ]', '', text)
+        # Drop punctuation only. Deleting every non-[a-z0-9 ] character glued
+        # words split by newlines/tabs together and emptied non-ASCII answers.
+        return ''.join(
+            ch for ch in text
+            if ch not in string.punctuation and not unicodedata.category(ch).startswith('P')
+        )
 
     def white_space_fix(text):
         return ' '.join(text.split())
