@@ -9,7 +9,7 @@ class OpenaiClient:
         if isinstance(keys, str):
             keys = [keys]
         if keys is None:
-            raise "Please provide OpenAI Key."
+            raise ValueError("Please provide OpenAI Key.")
 
         self.key = keys
         self.base_url = base_url
