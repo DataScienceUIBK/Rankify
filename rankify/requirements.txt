@@ -1,10 +1,10 @@
 pandas==2.2.3
 prettytable==3.11.0
 tqdm==4.66.5
-requests==2.32.3
-torch==2.5.0
-transformers==4.45.2
-sentencepiece==0.2.0
+requests==2.33.0
+torch==2.13.0
+transformers==5.10.1
+sentencepiece==0.2.1
 openai==1.52.2
 anthropic==0.37.1
 together==1.3.3
@@ -21,8 +21,8 @@ pyserini==0.44.0
 faiss-cpu==1.9.0.post1
 omegaconf==2.3.0
 h5py==3.12.1
-py7zr==0.22.0
-ujson==5.10.0
+py7zr==1.1.3
+ujson==5.13.0
 ninja==1.11.1.3
 cohere==5.14.0
 dotenv>=0.9.9
