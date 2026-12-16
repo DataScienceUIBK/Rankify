@@ -188,6 +188,7 @@ class HybridRetriever:
                 question=doc.question,
                 answers=doc.answers,
                 contexts=fused_contexts,
+                id=doc.id,
             )
             results.append(new_doc)
         
@@ -268,6 +269,7 @@ class HybridRetriever:
                 id=ctx.id,
                 title=ctx.title if hasattr(ctx, 'title') else "",
                 score=rrf_scores[doc_id],
+                has_answer=getattr(ctx, "has_answer", None),
             )
             fused.append(new_ctx)
         
@@ -314,6 +316,7 @@ class HybridRetriever:
                 id=ctx.id,
                 title=ctx.title if hasattr(ctx, 'title') else "",
                 score=weighted_scores[doc_id],
+                has_answer=getattr(ctx, "has_answer", None),
             )
             fused.append(new_ctx)
         

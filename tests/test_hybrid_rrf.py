@@ -60,3 +60,30 @@ def test_rrf_normalizes_three_retriever_weights():
 def test_invalid_rrf_weights_are_rejected(weights):
     with pytest.raises(ValueError, match="RRF weights"):
         HybridRetriever(weights=weights)
+
+
+@pytest.mark.parametrize("fusion", ["rrf", "weighted", "interleave"])
+def test_fusion_keeps_has_answer_and_document_id(fusion):
+    from rankify.dataset.dataset import Answer, Document, Question
+
+    class FakeRetriever:
+        def __init__(self, ranking):
+            self.ranking = ranking
+
+        def retrieve(self, docs):
+            contexts = [
+                Context(id=doc_id, text=doc_id, score=10.0 - rank, has_answer=doc_id == "gold")
+                for rank, doc_id in enumerate(self.ranking)
+            ]
+            return [Document(question=docs[0].question, answers=docs[0].answers, contexts=contexts, id=docs[0].id)]
+
+    retriever = HybridRetriever(fusion=fusion, n_docs=3)
+    retriever._sparse_retriever = FakeRetriever(["gold", "x"])
+    retriever._dense_retrievers = [FakeRetriever(["gold", "y"])]
+    retriever._initialized = True
+
+    query = Document(question=Question("q"), answers=Answer(["a"]), contexts=[], id=7)
+    fused = retriever.retrieve([query])[0]
+
+    assert fused.id == query.id
+    assert {ctx.id: ctx.has_answer for ctx in fused.contexts}["gold"] is True
