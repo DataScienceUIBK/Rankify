@@ -1,6 +1,7 @@
 # rankify/metrics/retriever_metrics.py
 from typing import Dict, List, Optional
 import warnings
+import sys
 
 class RetrieverMetrics:
     """
@@ -59,7 +60,7 @@ class RetrieverMetrics:
 
         def run(cmd):
             try:
-                out = subprocess.run(cmd.split(), capture_output=True, text=True, check=True)
+                out = subprocess.run(cmd, capture_output=True, text=True, check=True)
                 lines = out.stdout.strip().splitlines()
                 if not lines: return 0.0
                 last = lines[-1].split()
@@ -68,14 +69,14 @@ class RetrieverMetrics:
                 warnings.warn(f"TREC eval failed: {e}")
                 return 0.0
 
-        base = "python -m pyserini.eval.trec_eval"
+        base = [sys.executable, "-m", "pyserini.eval.trec_eval", "-c", "-m"]
         results = {}
         for k in ndcg_cuts:
-            results[f"ndcg@{k}"] = run(f"{base} -c -m ndcg_cut.{k} {qrel_path} {trec_file_path}")
+            results[f"ndcg@{k}"] = run([*base, f"ndcg_cut.{k}", os.fspath(qrel_path), trec_file_path])
         for k in map_cuts:
-            results[f"map@{k}"] = run(f"{base} -c -m map_cut.{k} {qrel_path} {trec_file_path}")
+            results[f"map@{k}"] = run([*base, f"map_cut.{k}", os.fspath(qrel_path), trec_file_path])
         for k in mrr_cuts:
-            results[f"mrr@{k}"] = run(f"{base} -c -m recip_rank {qrel_path} {trec_file_path}")
+            results[f"mrr@{k}"] = run([*base, "recip_rank", os.fspath(qrel_path), trec_file_path])
 
         os.remove(trec_file_path)
         return results
