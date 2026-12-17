@@ -8,6 +8,7 @@ from functools import lru_cache
 from collections import Counter
 import tempfile
 import subprocess
+import sys
 import os 
 def normalize_answer(s):
     """
@@ -552,25 +553,22 @@ class Metrics:
 
         # Path to the TREC qrels file (ground-truth relevance file)
         # Ensure `trec_eval` is installed and accessible
-        trec_eval_cmd = "python -m pyserini.eval.trec_eval"
+        trec_eval_cmd = [sys.executable, "-m", "pyserini.eval.trec_eval", "-c", "-m"]
 
         for k in ndcg_cuts:
-            #cmd = f"{trec_eval_cmd} -c -m ndcg_cut.{k} {self.QREL_MAPPING[qrel]} {trec_file_path}"
-            cmd = f"{trec_eval_cmd} -c -m ndcg_cut.{k} {qrel_path} {trec_file_path}"
+            cmd = [*trec_eval_cmd, f"ndcg_cut.{k}", os.fspath(qrel_path), trec_file_path]
 
             output = self.run_trec_eval(cmd)
             results[f"ndcg@{k}"] = output
 
         for k in map_cuts:
-            #cmd = f"{trec_eval_cmd} -c -m map_cut.{k} {self.QREL_MAPPING[qrel]} {trec_file_path}"
-            cmd = f"{trec_eval_cmd} -c -m map_cut.{k} {qrel_path} {trec_file_path}"
+            cmd = [*trec_eval_cmd, f"map_cut.{k}", os.fspath(qrel_path), trec_file_path]
 
             output = self.run_trec_eval(cmd)
             results[f"map@{k}"] = output
 
         for k in mrr_cuts:
-            #cmd = f"{trec_eval_cmd} -c -m recip_rank {self.QREL_MAPPING[qrel]} {trec_file_path}"
-            cmd = f"{trec_eval_cmd} -c -m recip_rank {qrel_path} {trec_file_path}"
+            cmd = [*trec_eval_cmd, "recip_rank", os.fspath(qrel_path), trec_file_path]
 
             output = self.run_trec_eval(cmd)
             results[f"mrr@{k}"] = output
@@ -585,13 +583,14 @@ class Metrics:
         Runs `trec_eval` and extracts the metric score.
 
         Args:
-            command (str): The `trec_eval` command.
+            command (str or list): The `trec_eval` command or its argument list.
 
         Returns:
             float: Extracted metric score.
         """
         try:
-            output = subprocess.run(command.split(), capture_output=True, text=True, check=True)
+            args = command.split() if isinstance(command, str) else command
+            output = subprocess.run(args, capture_output=True, text=True, check=True)
             return self.parse_trec_output(output.stdout)
         except subprocess.CalledProcessError as e:
             print(f"Error running `trec_eval`: {e.stderr}")
