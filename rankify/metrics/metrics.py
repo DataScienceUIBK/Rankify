@@ -356,8 +356,15 @@ class BLEUScore(BaseMetric):
             else:
                 precisions[i] = matches_by_order[i] / possible_matches_by_order[i] if possible_matches_by_order[i] > 0 else 0.0
 
-        bleu = math.exp(sum(math.log(p) for p in precisions) / self.max_order) if min(precisions) > 0 else 0.0
-        return bleu
+        geo_mean = math.exp(sum(math.log(p) for p in precisions) / self.max_order) if min(precisions) > 0 else 0.0
+
+        # Brevity penalty (Papineni et al., 2002): a short prediction must not
+        # get full credit for matching only the start of the reference.
+        if translation_length == 0 or reference_length == 0:
+            return 0.0
+        ratio = translation_length / reference_length
+        bp = 1.0 if ratio > 1.0 else math.exp(1 - 1.0 / ratio)
+        return geo_mean * bp
     
     def _get_ngrams(self, segment, max_order):
         """
