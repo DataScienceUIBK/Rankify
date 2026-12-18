@@ -75,7 +75,7 @@ class RetrieverMetrics:
         for k in map_cuts:
             results[f"map@{k}"] = run(f"{base} -c -m map_cut.{k} {qrel_path} {trec_file_path}")
         for k in mrr_cuts:
-            results[f"mrr@{k}"] = run(f"{base} -c -m recip_rank {qrel_path} {trec_file_path}")
+            results[f"mrr@{k}"] = run(f"{base} -c -M {k} -m recip_rank {qrel_path} {trec_file_path}")
 
         os.remove(trec_file_path)
         return results
