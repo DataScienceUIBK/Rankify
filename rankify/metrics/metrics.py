@@ -569,8 +569,7 @@ class Metrics:
             results[f"map@{k}"] = output
 
         for k in mrr_cuts:
-            #cmd = f"{trec_eval_cmd} -c -m recip_rank {self.QREL_MAPPING[qrel]} {trec_file_path}"
-            cmd = f"{trec_eval_cmd} -c -m recip_rank {qrel_path} {trec_file_path}"
+            cmd = f"{trec_eval_cmd} -c -M {k} -m recip_rank {qrel_path} {trec_file_path}"
 
             output = self.run_trec_eval(cmd)
             results[f"mrr@{k}"] = output
