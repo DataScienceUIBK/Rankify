@@ -87,3 +87,41 @@ def test_fusion_keeps_has_answer_and_document_id(fusion):
 
     assert fused.id == query.id
     assert {ctx.id: ctx.has_answer for ctx in fused.contexts}["gold"] is True
+
+
+@pytest.mark.parametrize("fusion", ["rrf", "weighted", "interleave"])
+def test_fusion_deduplicates_idless_passages_by_full_text(fusion):
+    prefix = "Shared document header. " * 5
+    first, second = prefix + "First answer", prefix + "Second answer"
+    rankings = [
+        RetrievalResult("sparse", [Context(text=first), Context(text=second)], [2, 1]),
+        RetrievalResult("dense", [Context(text=second), Context(text=first)], [3, 1]),
+    ]
+    retriever = HybridRetriever(fusion=fusion)
+    fused = getattr(retriever, f"_{fusion}_fusion")(rankings)
+
+    assert sorted(ctx.text for ctx in fused) == [first, second]
+    if fusion == "rrf":
+        assert [ctx.score for ctx in fused] == pytest.approx([1 / 61 + 1 / 62] * 2)
+
+
+@pytest.mark.parametrize("fusion", ["rrf", "weighted", "interleave"])
+def test_fusion_distinguishes_ids_from_text(fusion):
+    rankings = [
+        RetrievalResult("sparse", [Context(id=0, text="intro"), Context(id="intro", text="other")], [2, 1]),
+        RetrievalResult("dense", [Context(id=0, text="updated"), Context(text="intro")], [2, 1]),
+    ]
+    retriever = HybridRetriever(fusion=fusion)
+    fused = getattr(retriever, f"_{fusion}_fusion")(rankings)
+
+    assert len(fused) == 3
+    assert {ctx.id for ctx in fused} == {0, "intro", None}
+
+
+def test_interleave_keeps_distinct_contexts_without_ids_or_text():
+    first, second = Context(title="one"), Context(title="two")
+    rankings = [
+        RetrievalResult("sparse", [first, second], []),
+        RetrievalResult("dense", [first], []),
+    ]
+    assert HybridRetriever()._interleave_fusion(rankings) == [first, second]
