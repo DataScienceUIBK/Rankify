@@ -36,6 +36,15 @@ class RetrievalResult:
     scores: List[float]
 
 
+def _context_key(ctx: Context) -> Tuple[str, Any]:
+    """Prefer explicit IDs, including zero. Shared text prefixes are not unique."""
+    if ctx.id is not None and ctx.id != "":
+        return ("id", ctx.id)
+    if ctx.text:
+        return ("text", ctx.text)
+    return ("context", id(ctx))
+
+
 class HybridRetriever:
     """
     Hybrid Retriever combining sparse and dense retrieval methods.
@@ -246,12 +255,12 @@ class HybridRetriever:
         Here ranks are one-based and normalized weights sum to the number of retrievers.
         """
         # Track RRF scores by document ID
-        rrf_scores: Dict[str, float] = defaultdict(float)
-        context_map: Dict[str, Context] = {}
+        rrf_scores: Dict[Tuple[str, Any], float] = defaultdict(float)
+        context_map: Dict[Tuple[str, Any], Context] = {}
         
         for weight, result in zip(self._rrf_weights, results):
             for rank, ctx in enumerate(result.contexts):
-                doc_id = ctx.id if ctx.id else ctx.text[:100]  # Use text prefix if no ID
+                doc_id = _context_key(ctx)
                 rrf_score = weight / (self.rrf_k + rank + 1)
                 rrf_scores[doc_id] += rrf_score
                 context_map[doc_id] = ctx
@@ -282,8 +291,8 @@ class HybridRetriever:
         Final score = sum(weight_i * normalized_score_i) for each retriever
         """
         # Track weighted scores by document ID
-        weighted_scores: Dict[str, float] = defaultdict(float)
-        context_map: Dict[str, Context] = {}
+        weighted_scores: Dict[Tuple[str, Any], float] = defaultdict(float)
+        context_map: Dict[Tuple[str, Any], Context] = {}
         
         for i, result in enumerate(results):
             # Normalize scores to [0, 1]
@@ -293,7 +302,7 @@ class HybridRetriever:
                 score_range = max_score - min_score if max_score != min_score else 1.0
             
             for j, ctx in enumerate(result.contexts):
-                doc_id = ctx.id if ctx.id else ctx.text[:100]
+                doc_id = _context_key(ctx)
                 
                 # Normalize and weight the score
                 if result.scores and j < len(result.scores):
@@ -336,7 +345,7 @@ class HybridRetriever:
             for result in results:
                 if rank < len(result.contexts):
                     ctx = result.contexts[rank]
-                    doc_id = ctx.id if ctx.id else ctx.text[:100]
+                    doc_id = _context_key(ctx)
                     
                     if doc_id not in seen_ids:
                         seen_ids.add(doc_id)
