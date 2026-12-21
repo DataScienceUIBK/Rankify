@@ -568,7 +568,7 @@ class Metrics:
             results[f"map@{k}"] = output
 
         for k in mrr_cuts:
-            cmd = [*trec_eval_cmd, "recip_rank", os.fspath(qrel_path), trec_file_path]
+            cmd = [*trec_eval_cmd, "recip_rank", "-M", str(k), os.fspath(qrel_path), trec_file_path]
 
             output = self.run_trec_eval(cmd)
             results[f"mrr@{k}"] = output
