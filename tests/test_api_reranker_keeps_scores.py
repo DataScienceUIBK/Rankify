@@ -72,6 +72,21 @@ def test_repeated_index_is_kept_once(provider):
     assert [(c.id, c.score) for c in document.reorder_contexts] == [("1", 0.9), ("0", 30.0), ("2", 10.0)]
 
 
+def test_assetfeed_skips_missing_and_out_of_range_indices():
+    document = _document()
+    payload = {
+        "results": [
+            {"index": -1, "relevance_score": 0.99},
+            {"index": 3, "relevance_score": 0.98},
+            {"relevance_score": 0.97},
+            {"index": 2, "relevance_score": 0.9},
+        ]
+    }
+    _rank("assetfeed", payload, document)
+
+    assert [(c.id, c.score) for c in document.reorder_contexts] == [("2", 0.9), ("0", 30.0), ("1", 20.0)]
+
+
 def test_identical_texts_without_index_map_to_different_contexts():
     document = Document(
         question=Question("q"),
