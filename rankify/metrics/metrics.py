@@ -532,10 +532,11 @@ class Metrics:
             name="bm25"
         for doc in self.documents:
             
-            contexts_to_use = doc.reorder_contexts if (use_reordered and doc.reorder_contexts) else doc.contexts
-
-            for rank, context in enumerate(contexts_to_use):
-                trec_results.append(f"{doc.id} Q0 {context.id} {rank + 1} {context.score} {name}")
+            reordered = doc.reorder_contexts if use_reordered else None
+            for rank, context in enumerate(reordered or doc.contexts):
+                # trec_eval sorts by score, even when the rank column is present.
+                score = len(reordered) - rank if reordered else context.score
+                trec_results.append(f"{doc.id} Q0 {context.id} {rank + 1} {score} {name}")
         
         return "\n".join(trec_results)
 

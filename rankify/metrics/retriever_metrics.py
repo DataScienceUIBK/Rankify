@@ -40,9 +40,11 @@ class RetrieverMetrics:
         name = "rankify" if use_reordered else "bm25"
         rows = []
         for doc in self.documents:
-            contexts = doc.reorder_contexts if (use_reordered and getattr(doc, "reorder_contexts", None)) else doc.contexts
-            for rank, ctx in enumerate(contexts or []):
-                rows.append(f"{doc.id} Q0 {ctx.id} {rank + 1} {getattr(ctx, 'score', 0.0)} {name}")
+            reordered = getattr(doc, "reorder_contexts", None) if use_reordered else None
+            for rank, ctx in enumerate(reordered or doc.contexts or []):
+                # trec_eval sorts by score, even when the rank column is present.
+                score = len(reordered) - rank if reordered else getattr(ctx, "score", 0.0)
+                rows.append(f"{doc.id} Q0 {ctx.id} {rank + 1} {score} {name}")
         return "\n".join(rows)
 
     def trec_eval(self, ndcg_cuts=[10], map_cuts=[100], mrr_cuts=[10], qrel='dl19', use_reordered=False) -> Dict[str, float]:
