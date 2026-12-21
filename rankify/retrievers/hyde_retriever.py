@@ -123,12 +123,13 @@ class HydeRetriever(BaseRetriever):
             contexts = []
             
             # Build prompt and generate hypothetical documents
-            prompt = self.promptor.build_prompt(document.question.question.replace("?", ""))
+            query = document.question.question.replace("?", "")
+            prompt = self.promptor.build_prompt(query)
             hypothesis_documents = self.generator.generate(prompt)
             
             # Embed query and hypothetical documents
             all_emb_c = []
-            for c in [prompt] + hypothesis_documents:
+            for c in [query] + hypothesis_documents:
                 c_emb = self.contriever._embed_queries([c])
                 all_emb_c.append(c_emb.squeeze(0))
             
