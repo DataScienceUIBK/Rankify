@@ -608,7 +608,9 @@ class Dataset:
 
             dpr_data.append(dpr_entry)
         
-        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+        out_dir = os.path.dirname(output_path)
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
 
         if output_path.endswith(".json"):
             with open(output_path, "w", encoding="utf-8") as file:
