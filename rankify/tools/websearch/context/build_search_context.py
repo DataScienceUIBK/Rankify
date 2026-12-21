@@ -13,15 +13,18 @@ T = TypeVar('T')
 
 
 async def build_search_context(sources: T) -> T:
-    if sources is None:
+    # A failed search has no data; a search without results has no organic list.
+    if sources is None or not getattr(sources, 'data', None):
         return []
     stra= ['no_extraction'] #, 'cosine'
     # Filter only Wikipedia sources
     filtered_sources = [
         (i, source)
-        for i, source in enumerate(sources.data['organic'])
+        for i, source in enumerate(sources.data.get('organic') or [])
         #if 'wikipedia.org' in source.get('link', '')
     ]
+    if not filtered_sources:
+        return []
 
     urls = [source[1]['link'] for source in filtered_sources] 
     print(f"Filtered Wikipedia URLs: {urls}")

@@ -115,6 +115,13 @@ class APIRanker(BaseRanking):
             query = doc.question.question
             payload = self._format_payload(query, doc.contexts)
             response = requests.post(self.url, headers=self.headers, data=payload)
+            if not response.ok:
+                # Surface the provider's message (e.g. an invalid API key) instead of a parsing error.
+                raise requests.HTTPError(
+                    f"{self.api_provider} rerank request failed with HTTP {response.status_code}: "
+                    f"{response.text[:500]}",
+                    response=response,
+                )
             response_data = response.json()
             self._parse_response(response_data, doc)
         
@@ -207,7 +214,9 @@ class APIRanker(BaseRanking):
         results_key = API_RESULTS_KEY_MAPPING.get(self.api_provider, "results")
         score_key = API_SCORE_KEY_MAPPING.get(self.api_provider, "relevance_score")
         
-        results = response.get(results_key, response)
+        results = response.get(results_key) if isinstance(response, dict) else response
+        if not isinstance(results, list):
+            raise ValueError(f"Unexpected {self.api_provider} rerank response: {str(response)[:500]}")
 
         # Create a list to hold the reordered contexts
         reordered_contexts = []
