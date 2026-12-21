@@ -176,8 +176,10 @@ class APIRanker(BaseRanking):
             "query": query,
             documents_key: [context.text for context in contexts],
             top_key: len(contexts),
-            return_documents_key: True,
         }
+        # Cohere's v2 rerank endpoint has no return_documents parameter.
+        if self.api_provider != "cohere":
+            payload[return_documents_key] = True
         return json.dumps(payload)
 
     def _parse_response(self, response: dict, document: Document) -> None:
@@ -212,21 +214,27 @@ class APIRanker(BaseRanking):
 
         # Map each result to a context
         for result in results:
-            # Extract text and score
-            
-            if self.api_provider == "voyage":
-                text = result.get("document", {})
-            else:
-                text = result.get("document", {}).get("text", "")
-            
             score = result.get(score_key, 0.0)
+            index = result.get("index")
 
-            # Find the matching context in the original list
-            matching_context = next((context for context in document.contexts if context.text == text), None)
+            # Cohere and Mixedbread do not echo the document text, so map by index
+            if isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(document.contexts):
+                matching_context = document.contexts[index]
+            else:
+                # Fall back to matching by text when the result has no index
+                if self.api_provider == "voyage":
+                    text = result.get("document", {})
+                else:
+                    text = result.get("document", {}).get("text", "")
+                matching_context = next((context for context in document.contexts if context.text == text), None)
+
             if matching_context:
                 # Update score and add to reordered list
                 matching_context.score = score
                 reordered_contexts.append(matching_context)
+
+        # Keep any context the response did not return, so none is dropped.
+        reordered_contexts += [c for c in document.contexts if c not in reordered_contexts]
 
         # Assign reordered contexts directly from the API response order
         document.reorder_contexts = reordered_contexts
