@@ -154,7 +154,7 @@ class ExactMatch(BaseMetric):
             self.calculate_em(pred, golden_answers)
             for pred, golden_answers in zip(pred_list, golden_answers_list)
         ]
-        score = sum(metric_score_list) / len(metric_score_list)
+        score = sum(metric_score_list) / len(metric_score_list) if metric_score_list else 0.0
 
         return {"exact_match": score *100 }, metric_score_list
 
@@ -206,7 +206,7 @@ class F1Score(BaseMetric):
             self.token_level_scores(pred, golden_answers)["f1"]
             for pred, golden_answers in zip(pred_list, golden_answers_list)
         ]
-        score = sum(metric_score_list) / len(metric_score_list)
+        score = sum(metric_score_list) / len(metric_score_list) if metric_score_list else 0.0
 
         return {"f1_score": score*100 }, metric_score_list
 
@@ -227,7 +227,7 @@ class PrecisionScore(F1Score):
             self.token_level_scores(pred, golden_answers)["precision"]
             for pred, golden_answers in zip(pred_list, golden_answers_list)
         ]
-        score = sum(metric_score_list) / len(metric_score_list)
+        score = sum(metric_score_list) / len(metric_score_list) if metric_score_list else 0.0
 
         return {"precision": score*100}, metric_score_list
 
@@ -248,7 +248,7 @@ class RecallScore(F1Score):
             self.token_level_scores(pred, golden_answers)["recall"]
             for pred, golden_answers in zip(pred_list, golden_answers_list)
         ]
-        score = sum(metric_score_list) / len(metric_score_list)
+        score = sum(metric_score_list) / len(metric_score_list) if metric_score_list else 0.0
 
         return {"recall": score*100}, metric_score_list
 
@@ -263,7 +263,12 @@ class ContainsMatch(BaseMetric):
     def calculate_contains(self, prediction, golden_answers):
         normalized_prediction = normalize_answer(prediction)
         for answer in golden_answers:
-            if normalize_answer(answer) in normalized_prediction:
+            normalized_answer = normalize_answer(answer)
+            if not normalized_answer:
+                if not normalized_prediction:
+                    return 1.0
+                continue
+            if normalized_answer in normalized_prediction:
                 return 1.0  # The prediction contains the answer
         return 0.0
 
@@ -275,7 +280,7 @@ class ContainsMatch(BaseMetric):
             self.calculate_contains(pred, golden_answers)
             for pred, golden_answers in zip(pred_list, golden_answers_list)
         ]
-        score = sum(metric_score_list) / len(metric_score_list)
+        score = sum(metric_score_list) / len(metric_score_list) if metric_score_list else 0.0
 
         return {"contains_match": score*100}, metric_score_list
     
@@ -335,7 +340,8 @@ class BLEUScore(BaseMetric):
         translation_length = 0
 
         for references, translation in zip(reference_corpus, translation_corpus):
-            reference_length += min(len(r) for r in references)
+            if references:
+                reference_length += min(len(r) for r in references)
             translation_length += len(translation)
 
             merged_ref_ngram_counts = collections.Counter()
