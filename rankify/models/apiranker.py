@@ -17,6 +17,30 @@ from tqdm import tqdm  # Import tqdm for progress tracking
 ASSETFEED_MAX_DOCUMENTS = 100
 
 
+def _is_valid_index(index, size: int) -> bool:
+    return isinstance(index, int) and not isinstance(index, bool) and 0 <= index < size
+
+
+def _reordered_copies(contexts: List[Context], ranked) -> List[Context]:
+    """
+    Returns copies of ``contexts`` in the API's order, carrying the API's scores.
+
+    The originals are not modified, so ``document.contexts`` keeps its retrieval scores.
+    ``ranked`` holds ``(index, score)`` pairs; repeated or out-of-range indices are ignored.
+    Contexts the API did not return follow the ranked ones with their retrieval scores.
+    """
+    reordered, used = [], set()
+    for index, score in ranked:
+        if not _is_valid_index(index, len(contexts)) or index in used:
+            continue
+        used.add(index)
+        context = copy.deepcopy(contexts[index])
+        context.score = score
+        reordered.append(context)
+    reordered += [copy.deepcopy(context) for i, context in enumerate(contexts) if i not in used]
+    return reordered
+
+
 class APIRanker(BaseRanking):
     """
     A ranking model that leverages external API-based ranking services.
@@ -149,14 +173,9 @@ class APIRanker(BaseRanking):
         response.raise_for_status()
         results = response.json().get("results", [])
 
-        reordered = []
-        for result in results:
-            context = sent[result["index"]]
-            context.score = result.get("relevance_score", 0.0)
-            reordered.append(context)
-        # Keep any context the response did not return, so none is dropped.
-        reordered += [c for c in sent if c not in reordered]
-        document.reorder_contexts = reordered + document.contexts[ASSETFEED_MAX_DOCUMENTS:]
+        ranked = [(result.get("index"), result.get("relevance_score", 0.0)) for result in results]
+        rest = [copy.deepcopy(context) for context in document.contexts[ASSETFEED_MAX_DOCUMENTS:]]
+        document.reorder_contexts = _reordered_copies(sent, ranked) + rest
 
     def _format_payload(self, query: str, contexts: List[Context]) -> str:
         """
@@ -191,7 +210,10 @@ class APIRanker(BaseRanking):
 
     def _parse_response(self, response: dict, document: Document) -> None:
         """
-        Parses the API response and assigns scores to each context in the document.
+        Parses the API response into ``document.reorder_contexts``.
+
+        The reranked contexts are copies carrying the API's scores; ``document.contexts``
+        keeps its retrieval scores.
 
         Args:
             response (dict): The API response data.
@@ -218,32 +240,26 @@ class APIRanker(BaseRanking):
         if not isinstance(results, list):
             raise ValueError(f"Unexpected {self.api_provider} rerank response: {str(response)[:500]}")
 
-        # Create a list to hold the reordered contexts
-        reordered_contexts = []
-
-        # Map each result to a context
+        # Map each result to the index of its context
+        ranked, claimed = [], set()
         for result in results:
-            score = result.get(score_key, 0.0)
             index = result.get("index")
 
             # Cohere and Mixedbread do not echo the document text, so map by index
-            if isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(document.contexts):
-                matching_context = document.contexts[index]
-            else:
+            if not _is_valid_index(index, len(document.contexts)):
                 # Fall back to matching by text when the result has no index
                 if self.api_provider == "voyage":
                     text = result.get("document", {})
                 else:
                     text = result.get("document", {}).get("text", "")
-                matching_context = next((context for context in document.contexts if context.text == text), None)
+                index = next(
+                    (i for i, context in enumerate(document.contexts) if i not in claimed and context.text == text),
+                    None,
+                )
 
-            if matching_context:
-                # Update score and add to reordered list
-                matching_context.score = score
-                reordered_contexts.append(matching_context)
+            if index is not None:
+                claimed.add(index)
+                ranked.append((index, result.get(score_key, 0.0)))
 
-        # Keep any context the response did not return, so none is dropped.
-        reordered_contexts += [c for c in document.contexts if c not in reordered_contexts]
-
-        # Assign reordered contexts directly from the API response order
-        document.reorder_contexts = reordered_contexts
+        # Contexts the response did not return are kept after the ranked ones, so none is dropped.
+        document.reorder_contexts = _reordered_copies(document.contexts, ranked)
