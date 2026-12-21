@@ -105,8 +105,17 @@ class BaseMetric:
 
         Returns:
             list: List of ground-truth answers.
+
+        Raises:
+            ValueError: If the number of predictions differs from the number of documents.
         """
-        #print(data.doc)
+        # zip() would silently drop the unmatched items, and a missing prediction list would score 0.
+        predictions = getattr(data, "predictions", None)
+        if predictions is not None and len(predictions) != len(data.documents):
+            raise ValueError(
+                f"Got {len(predictions)} predictions for {len(data.documents)} documents; "
+                "expected one prediction per document."
+            )
         return [doc.answers.answers for doc in data.documents]
 ### **Generation Metrics (Exact Match, F1, Precision, Recall, BLEU)**
 

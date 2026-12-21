@@ -66,3 +66,14 @@ def test_contains_match_empty_normalized_answer_does_not_match_nonempty_predicti
     scores_empty, per_item_empty = metric_cls({}).calculate_metric(_data([""], [[""]]))
     assert scores_empty["contains_match"] == 100.0
     assert per_item_empty == [1.0]
+
+
+@pytest.mark.parametrize(
+    "metric_cls",
+    [ExactMatch, BaseExactMatch, F1Score, BaseF1Score, PrecisionScore, BasePrecisionScore,
+     RecallScore, BaseRecallScore, ContainsMatch, BaseContainsMatch, BLEUScore, BaseBLEUScore],
+)
+@pytest.mark.parametrize("predictions", [[], ["paris"], ["paris", "berlin", "rome"]])
+def test_prediction_count_must_match_documents(metric_cls, predictions):
+    with pytest.raises(ValueError, match=rf"Got {len(predictions)} predictions for 2 documents"):
+        metric_cls({}).calculate_metric(_data(predictions, [["paris"], ["berlin"]]))
