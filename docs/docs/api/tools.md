@@ -35,12 +35,23 @@ print(results)
 search_tool = WebSearchTool(search_provider='keenable')  # uses KEENABLE_API_KEY
 ```
 
+`'parallel'` uses Parallel's free [MCP server](https://docs.parallel.ai/integrations/mcp/quickstart) at `https://mcp.parallel.ai/mcp`. It needs no key and no extra dependency. Nothing is sent to Parallel unless you pick this provider.
+
+```python
+search_tool = WebSearchTool(search_provider='parallel')
+```
+
+- **What is sent:** the query text, turned into one objective and up to three short keyword queries, plus the `User-Agent: Rankify` header. No API key (even if you pass `search_provider_api_key`), no other context.
+- **`site:` filters:** `site:example.com` is reduced to the bare domain (paths are dropped) and results from other domains are removed locally.
+- **Limits:** anonymous access is free and rate-limited. A rate limit, timeout (30 seconds per search) or server error comes back as an error `SerpResult`; there is no automatic fallback to another provider. `search_location` is ignored, and Parallel may return fewer results than `num_result`.
+- **To switch back**, drop the argument or pass `search_provider='serper'`.
+
 The online retriever takes the same option:
 
 ```python
 from rankify.retrievers.retriever import Retriever
 
-retriever = Retriever(method="online", n_docs=5, search_provider="keenable")
+retriever = Retriever(method="online", n_docs=5, search_provider="keenable")  # or "parallel"
 ```
 
 ## API Reference

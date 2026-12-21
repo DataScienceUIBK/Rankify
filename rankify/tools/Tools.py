@@ -7,6 +7,7 @@ from rankify.tools.websearch.context.build_search_context import build_search_co
 from rankify.tools.websearch.serp.SearchAPIClient import SearchAPIClient
 from rankify.tools.websearch.serp.SerperApiClient import SerperApiClient
 from rankify.tools.websearch.serp.KeenableApiClient import KeenableApiClient
+from rankify.tools.websearch.serp.ParallelMcpClient import ParallelMcpClient
 # noinspection PyTypeHints
 
 
@@ -86,7 +87,7 @@ class WebSearchTool(Tool):
         """
         Instantiate a search API client to fetch SERP results from a SERP provider e.g., SERPER.dev.
         Args:
-            search_provider (str): The name of the search provider: 'serper' (default) or 'keenable'.
+            search_provider (str): The name of the search provider: 'serper' (default), 'keenable' or 'parallel'.
             Api_key (str): The API key for the search provider. Can be stored and loaded from env vars.
         Returns:
             SearchAPIClient: An instance of the search API client. E.g., SerpAPIClient.
@@ -96,6 +97,9 @@ class WebSearchTool(Tool):
             return SerperApiClient(api_key=api_key)
         elif search_provider.lower() == 'keenable':
             return KeenableApiClient(api_key=api_key)
+        elif search_provider.lower() == 'parallel':
+            # Parallel's MCP server is keyless, so api_key is never sent there.
+            return ParallelMcpClient()
         else:
             raise ValueError(f'Invalid search provider{search_provider}')
 
