@@ -1,4 +1,5 @@
 import asyncio
+import warnings
 from typing import Optional
 
 import nest_asyncio
@@ -105,6 +106,10 @@ class WebSearchTool(Tool):
 
     def forward(self, query: str,num_result:int=10):
         sources = self.search_client.search_web(query=query,num_results=num_result)
+        if not sources.is_success:
+            # A failed search (bad key, rate limit, timeout) yields no sources instead of crashing the run.
+            warnings.warn(f"Web search failed for query {query!r}: {sources.error}")
+            return []
         #print(sources, len(sources.data['organic']), num_result)
 
         
