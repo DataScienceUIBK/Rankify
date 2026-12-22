@@ -46,12 +46,18 @@ search_tool = WebSearchTool(search_provider='parallel')
 - **Limits:** anonymous access is free and rate-limited. A rate limit, timeout (30 seconds per search) or server error comes back as an error `SerpResult`; there is no automatic fallback to another provider. `search_location` is ignored, and Parallel may return fewer results than `num_result`.
 - **To switch back**, drop the argument or pass `search_provider='serper'`.
 
+`'tinyfish'` uses the [TinyFish Search API](https://docs.tinyfish.ai/tinysearch/api/search) and reads `TINYFISH_API_KEY` when no key is passed. It returns up to ten ranked results (title, link, snippet and, when known, a date) in the same `organic` shape. When you call `TinyFishApiClient.search_web` directly, a two-letter `search_location` such as `'us'` is sent as TinyFish's `location` country code; `WebSearchTool` and the online retriever don't pass one. Requests also send an `X-TF-Client-Name: rankify` header.
+
+```python
+search_tool = WebSearchTool(search_provider='tinyfish')  # uses TINYFISH_API_KEY
+```
+
 The online retriever takes the same option:
 
 ```python
 from rankify.retrievers.retriever import Retriever
 
-retriever = Retriever(method="online", n_docs=5, search_provider="keenable")  # or "parallel"
+retriever = Retriever(method="online", n_docs=5, search_provider="keenable")  # or "parallel", "tinyfish"
 ```
 
 ## API Reference
