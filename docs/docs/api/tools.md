@@ -58,12 +58,20 @@ search_tool = WebSearchTool(search_provider='tinyfish')  # uses TINYFISH_API_KEY
 search_tool = WebSearchTool(search_provider='searchapi')  # uses SEARCHAPI_API_KEY
 ```
 
+`'firecrawl'` uses the [Firecrawl v2 API](https://docs.firecrawl.dev/api-reference/endpoint/search) (`Search` and `Scrape`) returning clean Markdown or structured data. It works keyless within daily per-IP limits when no key is set, or reads `FIRECRAWL_API_KEY` for higher rate limits and access to data providers and 41M+ life sciences papers via [Firecrawl Alexandria](https://alexandria.firecrawl.dev/categories/research).
+
+Results come back in the same `organic` shape (`title`, `link`, `snippet`). You can also call `FirecrawlApiClient.scrape_url` directly to fetch clean Markdown or structured data for a single URL.
+
+```python
+search_tool = WebSearchTool(search_provider='firecrawl')  # optional FIRECRAWL_API_KEY
+```
+
 The online retriever takes the same option:
 
 ```python
 from rankify.retrievers.retriever import Retriever
 
-retriever = Retriever(method="online", n_docs=5, search_provider="keenable")  # or "parallel", "tinyfish", "searchapi"
+retriever = Retriever(method="online", n_docs=5, search_provider="keenable")  # or "parallel", "tinyfish", "searchapi", "firecrawl"
 ```
 
 ## API Reference
