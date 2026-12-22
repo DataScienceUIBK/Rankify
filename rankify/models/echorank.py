@@ -70,7 +70,8 @@ Output Passage A or Passage B."""
             #print(document.question.question)
             query = document.question.question
             query_len = len(query.split())
-            contexts = document.contexts[:self.total_passages]
+            # Copy so assigning scores below doesn't overwrite the retrieval scores in document.contexts
+            contexts = copy.deepcopy(document.contexts[:self.total_passages])
 
             # Stage 1: Binary Classification
             binary_token_limit = int(self.budget_split_x * self.budget_tokens)
