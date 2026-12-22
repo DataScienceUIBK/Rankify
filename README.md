@@ -983,14 +983,6 @@ reasonembed_qwen4b_retriever = Retriever(method="reason-embed", model_id="llama-
 # BgeReasonEmbed retrieval
 bge_reasoner_retriever = Retriever(method="bge-reasoner-embed", corpus_path="data/my_corpus.jsonl", encode_batch_size=8, n_docs=5)
 ```
-
-**Option C (Online Web Retrieval):**
-Retrieve live web context with the online retriever (default `search_provider="serper"`). To use [Firecrawl](https://docs.firecrawl.dev/api-reference/endpoint/search) (`Search` and `Scrape` returning clean Markdown or structured data, with optional `FIRECRAWL_API_KEY` for higher rate limits and access to data providers and 41M+ life sciences papers via [Firecrawl Alexandria](https://alexandria.firecrawl.dev/categories/research)):
-
-```python
-online_retriever = Retriever(method="online", n_docs=5, search_provider="firecrawl")
-```
-
 ### Retrieval Example: ReasonIR on the BRIGHT Benchmark (Biology queries)
 This example demonstrates how to evaluate the `reasonir/ReasonIR-8B` model on the reasoning-intensive BRIGHT benchmark.
 
