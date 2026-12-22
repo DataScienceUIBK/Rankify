@@ -10,6 +10,7 @@ from rankify.tools.websearch.serp.SerperApiClient import SerperApiClient
 from rankify.tools.websearch.serp.KeenableApiClient import KeenableApiClient
 from rankify.tools.websearch.serp.ParallelMcpClient import ParallelMcpClient
 from rankify.tools.websearch.serp.TinyFishApiClient import TinyFishApiClient
+from rankify.tools.websearch.serp.SearchApiIoClient import SearchApiIoClient
 from rankify.tools.websearch.serp.FirecrawlApiClient import FirecrawlApiClient
 # noinspection PyTypeHints
 
@@ -90,7 +91,7 @@ class WebSearchTool(Tool):
         """
         Instantiate a search API client to fetch SERP results from a SERP provider e.g., SERPER.dev.
         Args:
-            search_provider (str): The name of the search provider: 'serper' (default), 'keenable', 'parallel', 'tinyfish' or 'firecrawl'.
+            search_provider (str): The name of the search provider: 'serper' (default), 'keenable', 'parallel', 'tinyfish', 'searchapi' or 'firecrawl'.
             Api_key (str): The API key for the search provider. Can be stored and loaded from env vars.
         Returns:
             SearchAPIClient: An instance of the search API client. E.g., SerpAPIClient.
@@ -105,6 +106,8 @@ class WebSearchTool(Tool):
             return ParallelMcpClient()
         elif search_provider.lower() == 'tinyfish':
             return TinyFishApiClient(api_key=api_key)
+        elif search_provider.lower() == 'searchapi':
+            return SearchApiIoClient(api_key=api_key)
         elif search_provider.lower() == 'firecrawl':
             return FirecrawlApiClient(api_key=api_key)
         else:

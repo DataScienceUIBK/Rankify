@@ -52,6 +52,12 @@ search_tool = WebSearchTool(search_provider='parallel')
 search_tool = WebSearchTool(search_provider='tinyfish')  # uses TINYFISH_API_KEY
 ```
 
+`'searchapi'` uses [SearchApi's Google engine](https://www.searchapi.io/docs/google) and reads `SEARCHAPI_API_KEY` when no key is passed. It returns up to ten organic results (title, link, snippet and, when known, a date) in the same `organic` shape. When you call `SearchApiIoClient.search_web` directly, a two-letter `search_location` such as `'us'` is sent as Google's `gl` country code. Google returns many links as `google.com/goto` redirects, which often show the scraper a waiting page instead of the site. They are swapped for the site's own link through the [Google Resolve API](https://www.searchapi.io/docs/google-resolve-api), which can add up to a minute to a search. A link that could not be resolved in that time stays a redirect, with the site's domain in the title. Set `SEARCHAPI_RESOLVE_LINKS=0` to skip this step.
+
+```python
+search_tool = WebSearchTool(search_provider='searchapi')  # uses SEARCHAPI_API_KEY
+```
+
 `'firecrawl'` uses the [Firecrawl v2 API](https://docs.firecrawl.dev/api-reference/endpoint/search) (`Search` and `Scrape`) returning clean Markdown or structured data. It works keyless within daily per-IP limits when no key is set, or reads `FIRECRAWL_API_KEY` for higher rate limits and access to data providers and 41M+ life sciences papers via [Firecrawl Alexandria](https://alexandria.firecrawl.dev/categories/research).
 
 Results come back in the same `organic` shape (`title`, `link`, `snippet`). You can also call `FirecrawlApiClient.scrape_url` directly to fetch clean Markdown or structured data for a single URL.
@@ -65,8 +71,7 @@ The online retriever takes the same option:
 ```python
 from rankify.retrievers.retriever import Retriever
 
-retriever = Retriever(method="online", n_docs=5, search_provider="keenable")  # or "parallel", "tinyfish"
-retriever = Retriever(method="online", n_docs=5, search_provider="firecrawl")
+retriever = Retriever(method="online", n_docs=5, search_provider="keenable")  # or "parallel", "tinyfish", "searchapi", "firecrawl"
 ```
 
 ## API Reference
