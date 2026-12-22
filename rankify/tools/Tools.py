@@ -9,6 +9,7 @@ from rankify.tools.websearch.serp.SearchAPIClient import SearchAPIClient
 from rankify.tools.websearch.serp.SerperApiClient import SerperApiClient
 from rankify.tools.websearch.serp.KeenableApiClient import KeenableApiClient
 from rankify.tools.websearch.serp.ParallelMcpClient import ParallelMcpClient
+from rankify.tools.websearch.serp.TinyFishApiClient import TinyFishApiClient
 # noinspection PyTypeHints
 
 
@@ -88,7 +89,7 @@ class WebSearchTool(Tool):
         """
         Instantiate a search API client to fetch SERP results from a SERP provider e.g., SERPER.dev.
         Args:
-            search_provider (str): The name of the search provider: 'serper' (default), 'keenable' or 'parallel'.
+            search_provider (str): The name of the search provider: 'serper' (default), 'keenable', 'parallel' or 'tinyfish'.
             Api_key (str): The API key for the search provider. Can be stored and loaded from env vars.
         Returns:
             SearchAPIClient: An instance of the search API client. E.g., SerpAPIClient.
@@ -101,6 +102,8 @@ class WebSearchTool(Tool):
         elif search_provider.lower() == 'parallel':
             # Parallel's MCP server is keyless, so api_key is never sent there.
             return ParallelMcpClient()
+        elif search_provider.lower() == 'tinyfish':
+            return TinyFishApiClient(api_key=api_key)
         else:
             raise ValueError(f'Invalid search provider{search_provider}')
 
