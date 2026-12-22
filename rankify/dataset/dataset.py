@@ -485,7 +485,7 @@ class Dataset:
                 data = json.load(file)
         elif filepath.endswith(".jsonl"):
             with open(filepath, encoding="utf-8") as file:
-                data = [json.loads(line) for line in file]
+                data = [json.loads(line) for line in file if line.strip()]
         else:
             raise ValueError("Unsupported file format. Please use a JSON or JSONL file.")
 
