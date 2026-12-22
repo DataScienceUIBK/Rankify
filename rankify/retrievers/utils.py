@@ -98,7 +98,9 @@ def process_chunk_tabbed(chunk_lines, start_idx) -> list:
     for i, line in enumerate(chunk_lines):
         try:
             doc = json.loads(line.replace("\t", " ").strip())
-            doc_id = doc.get("id", "docid").replace("doc", "")
+            raw_id = doc.get("id")
+            # ids may be ints; a missing/empty id falls back to the line index
+            doc_id = str(raw_id).replace("doc", "") if raw_id is not None else ""
             doc_id = doc_id if doc_id else start_idx + i
             contents = (doc.get("contents") or doc.get("text", "")).strip()
             title = doc.get("title", contents[:100] if contents else "No Title").strip()
