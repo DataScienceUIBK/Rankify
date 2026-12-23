@@ -41,9 +41,12 @@ class RetrieverMetrics:
         rows = []
         for doc in self.documents:
             reordered = getattr(doc, "reorder_contexts", None) if use_reordered else None
-            for rank, ctx in enumerate(reordered or doc.contexts or []):
-                # trec_eval sorts by score, even when the rank column is present.
-                score = len(reordered) - rank if reordered else getattr(ctx, "score", 0.0)
+            contexts = reordered or doc.contexts or []
+            # trec_eval sorts by score. Use one scale for the whole query if
+            # retrieval scores are incomplete, so the input order is preserved.
+            use_rank = bool(reordered) or any(getattr(c, "score", None) is None for c in contexts)
+            for rank, ctx in enumerate(contexts):
+                score = len(contexts) - rank if use_rank else ctx.score
                 rows.append(f"{doc.id} Q0 {ctx.id} {rank + 1} {score} {name}")
         return "\n".join(rows)
 
