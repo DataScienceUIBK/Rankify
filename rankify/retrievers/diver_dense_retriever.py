@@ -64,9 +64,12 @@ def get_scores(
     
     emb_scores = {}
     for query_id, row in zip(query_ids, scores):
+        key = str(query_id)
+        if key in emb_scores:
+            raise ValueError(f"Duplicate query_id {key!r} in get_scores; query_ids must be unique.")
         cur = {str(doc_id): float(s) for doc_id, s in zip(doc_ids, row)}
         ranked = sorted(cur.items(), key=lambda x: x[1], reverse=True)[:num_hits]
-        emb_scores[str(query_id)] = {doc_id: sc for doc_id, sc in ranked}
+        emb_scores[key] = {doc_id: sc for doc_id, sc in ranked}
 
     return emb_scores
 
@@ -418,7 +421,9 @@ class DiverDenseRetriever(BaseRetriever):
 
     def retrieve(self, documents: List[Document]):
         queries = [d.question.question for d in documents]
-        query_ids = [str(d.id) if d.id is not None else str(i) for i, d in enumerate(documents)]
+        # Key internal score lookup by batch position: Document.__init__ turns id=None
+        # into "None", and duplicate or None IDs would otherwise overwrite each other.
+        query_ids = [str(i) for i in range(len(documents))]
 
         query_emb = self._encode_queries(queries)
         
