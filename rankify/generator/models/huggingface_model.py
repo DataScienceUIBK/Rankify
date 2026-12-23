@@ -56,6 +56,7 @@ class HuggingFaceModel(BaseRAGModel):
             ```
         """
         inputs = self.tokenizer(prompt, return_tensors="pt").to(self.model.device)
+        prompt_length = inputs["input_ids"].shape[-1]
 
         kwargs.setdefault("max_new_tokens", 64)
         kwargs.setdefault("do_sample", True)
@@ -66,9 +67,13 @@ class HuggingFaceModel(BaseRAGModel):
         kwargs.setdefault("top_p", 1.0)
         
         outputs = self.model.generate(**inputs, **kwargs)
+        is_encoder_decoder = bool(getattr(getattr(self.model, "config", None), "is_encoder_decoder", False))
 
-        def clean_answer(text):
-            answer = text[len(prompt):].strip()
+        def clean_answer(output_ids):
+            # Slice token IDs instead of character length so prompt truncation or
+            # tokenizer normalization never clips or leaks prompt text.
+            new_tokens = output_ids if is_encoder_decoder else output_ids[prompt_length:]
+            answer = self.tokenizer.decode(new_tokens, skip_special_tokens=True).strip()
             answer = answer.split("\n")[0].strip()
             if self.stop_at_period:
                 idx = answer.find(".")
@@ -77,6 +82,6 @@ class HuggingFaceModel(BaseRAGModel):
             return answer
 
         if kwargs.get("num_return_sequences", 1) > 1:
-            return [clean_answer(self.tokenizer.decode(output, skip_special_tokens=True)) for output in outputs]
+            return [clean_answer(output) for output in outputs]
         else:
-            return clean_answer(self.tokenizer.decode(outputs[0], skip_special_tokens=True))
+            return clean_answer(outputs[0])
