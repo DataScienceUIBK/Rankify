@@ -1,6 +1,6 @@
 from typing import List, Optional
 from rankify.generator.models.base_rag_model import BaseRAGModel
-from rankify.dataset.dataset import Document
+from rankify.dataset.dataset import Document, Question
 from rankify.generator.rag_methods.base_rag_method import BaseRAGMethod
 import re
 
@@ -115,6 +115,7 @@ class ReActRAG(BaseRAGMethod):
             contexts = [context.text for context in document.contexts]
             history = []
             final_answer = None
+            output = ""
             for step in range(self.max_steps):
                 prompt = self.model.prompt_generator.generate_user_prompt(
                     question, contexts, custom_prompt=custom_prompt
@@ -130,10 +131,11 @@ class ReActRAG(BaseRAGMethod):
                     break
                 # Parse for Search action
                 search_match = re.search(r"Search\[(.*?)\]", output)
-                if search_match:
-                    query = search_match.group(1)
-                    # Use retriever to get new contexts (limit by max_contexts_per_search)
-                    retrieved_docs = self.retriever.retrieve([Document(question=document.question, answers=document.answers, contexts=[])])
+                query = search_match.group(1).strip() if search_match else ""
+                if query:
+                    # Query the retriever with the parsed Search[...] argument, not the original question
+                    search_doc = Document(question=Question(query), answers=document.answers, contexts=[])
+                    retrieved_docs = self.retriever.retrieve([search_doc])
                     if retrieved_docs and retrieved_docs[0].contexts:
                         obs_texts = []
                         for ctx in retrieved_docs[0].contexts[:self.max_contexts_per_search]:
