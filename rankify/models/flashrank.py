@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 from tokenizers import AddedToken, Tokenizer
 import onnxruntime as ort
@@ -17,6 +18,51 @@ from rankify.models.base import BaseRanking
 from tqdm import tqdm  # Import tqdm for progress tracking
 
 import copy
+
+
+def _stable_sigmoid(logits: np.ndarray) -> np.ndarray:
+    """Compute sigmoid in float64 without exp overflow on extreme logits."""
+    x = np.asarray(logits, dtype=np.float64).reshape(-1)
+    if x.size == 0:
+        return np.empty(0, dtype=np.float64)
+    pos = x >= 0
+    scores = np.empty_like(x)
+    scores[pos] = 1.0 / (1.0 + np.exp(-x[pos]))
+    exp_x = np.exp(x[~pos])
+    scores[~pos] = exp_x / (1.0 + exp_x)
+    return scores
+
+
+def _stable_softmax_col1(logits: np.ndarray) -> np.ndarray:
+    """Compute softmax[:, 1] in float64 with max-shift to avoid overflow or NaN."""
+    x = np.asarray(logits, dtype=np.float64)
+    if x.shape[0] == 0:
+        return np.empty(0, dtype=np.float64)
+    shifted = x - np.max(x, axis=1, keepdims=True)
+    exp_logits = np.exp(shifted)
+    return exp_logits[:, 1] / np.sum(exp_logits, axis=1)
+
+
+def _parse_listwise_ranking(content: str | None, num_passages: int) -> list[int]:
+    """Parse 1-based passage IDs into a complete, deduplicated 0-based order."""
+    text = content if isinstance(content, str) else ""
+    tokens = re.findall(r"\[(\d+)\]", text)
+    if not tokens:
+        tokens = re.findall(r"\d+", text)
+
+    ordered: list[int] = []
+    seen = set()
+    for token in tokens:
+        idx = int(token) - 1
+        if 0 <= idx < num_passages and idx not in seen:
+            seen.add(idx)
+            ordered.append(idx)
+
+    for idx in range(num_passages):
+        if idx not in seen:
+            ordered.append(idx)
+    return ordered
+
 
 class FlashRanker(BaseRanking):
     """
@@ -304,12 +350,14 @@ class FlashRanker(BaseRanking):
             ImportError: If `llama_cpp` is not installed for GGUF-based listwise reranking.
         """
         if self.llm_model is not None:
+            if not passages:
+                return []
             self.logger.debug("Running listwise ranking..")
-            num_of_passages = len(passages)
+            passages_copy = copy.deepcopy(passages)
+            num_of_passages = len(passages_copy)
             messages = self._get_prefix_prompt(query, num_of_passages)
 
-            result_map = {}
-            for rank, passage in enumerate(passages):
+            for rank, passage in enumerate(passages_copy):
                 messages.append(
                     {
                         "role": "user",
@@ -317,20 +365,17 @@ class FlashRanker(BaseRanking):
                     }
                 )
                 messages.append(
-                        {
-                            "role": "assistant", 
-                            "content": f"Received passage [{rank + 1}]."
-                        }
+                    {
+                        "role": "assistant",
+                        "content": f"Received passage [{rank + 1}].",
+                    }
                 )
-                
-                result_map[rank + 1] = passage
 
             messages.append(self._get_postfix_prompt(query, num_of_passages))
             raw_ranks = self.llm_model.create_chat_completion(messages)
-            results = []
-            for rank in raw_ranks["choices"][0]["message"]["content"].split(" > "):
-                results.append(result_map[int(rank.strip("[]"))])
-            return results    
+            content = raw_ranks["choices"][0]["message"]["content"]
+            order = _parse_listwise_ranking(content, num_of_passages)
+            return [passages_copy[idx] for idx in order]
 
         # self.session will be instantiated for ONNX based pairwise CE models
     def _pairwisecrossencoding(self,query,passages):
@@ -364,13 +409,12 @@ class FlashRanker(BaseRanking):
         logits = outputs[0]
 
         if logits.shape[1] == 1:
-            scores = 1 / (1 + np.exp(-logits.flatten()))
+            scores = _stable_sigmoid(logits)
         else:
-            exp_logits = np.exp(logits)
-            scores = exp_logits[:, 1] / np.sum(exp_logits, axis=1)
+            scores = _stable_softmax_col1(logits)
 
         for score, passage in zip(scores, passages_copy):
-            passage.score = score
+            passage.score = float(score)
 
         passages_copy.sort(key=lambda x: x.score, reverse=True)
         return passages_copy
