@@ -90,26 +90,32 @@ class RetrieverMetrics:
         Context Precision / Recall (optionally Context Entities Recall).
         """
         try:
-            from ragas.metrics import LLMContextPrecisionWithReference, LLMContextRecallWithReference, ContextEntitiesRecall
+            from ragas.metrics import LLMContextPrecisionWithReference, LLMContextRecall, ContextEntityRecall
             from ragas import evaluate
             from .ragas_bridge import build_ragas_dataset
             ds = build_ragas_dataset(self.documents, predictions, use_reordered=use_reordered_contexts)
             llm, embeddings = judge_models.build()
 
-            metrics = [
-                LLMContextPrecisionWithReference(llm=llm),
-                LLMContextRecallWithReference(llm=llm),
-            ]
+            precision = LLMContextPrecisionWithReference(llm=llm)
+            recall = LLMContextRecall(llm=llm)
+            metrics = [precision, recall]
+            entities = None
             if with_entities:
-                metrics.append(ContextEntitiesRecall(embeddings=embeddings))
+                entities = ContextEntityRecall(llm=llm)
+                metrics.append(entities)
 
             res = evaluate(ds, metrics=metrics, llm=llm, embeddings=embeddings)
+            df = res.to_pandas()
+
+            def mean_of(metric):
+                return float(df[metric.name].mean()) if metric.name in df.columns else 0.0
+
             out = {
-                "ragas_context_precision": float(res["context_precision"]),
-                "ragas_context_recall": float(res["context_recall"]),
+                "ragas_context_precision": mean_of(precision),
+                "ragas_context_recall": mean_of(recall),
             }
-            if with_entities and "context_entities_recall" in res:
-                out["ragas_context_entities_recall"] = float(res["context_entities_recall"])
+            if entities is not None and entities.name in df.columns:
+                out["ragas_context_entities_recall"] = mean_of(entities)
             return out
         except Exception as e:
             warnings.warn(f"RAGAS retriever metrics failed: {e}")
