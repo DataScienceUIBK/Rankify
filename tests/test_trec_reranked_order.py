@@ -21,3 +21,21 @@ def test_trec_scores_follow_reranked_order(evaluator):
     assert [row[2] for row in rows] == ["A", "B"]
     assert float(rows[0][4]) > float(rows[1][4])
     assert export() == "1 Q0 B 1 9.5 bm25\n1 Q0 A 2 3.5 bm25"
+
+
+@pytest.mark.parametrize("evaluator", [Metrics, BaseMetrics, RetrieverMetrics])
+@pytest.mark.parametrize("scores", [(None, None), (None, 9.5), (0.0, -1.5)])
+def test_trec_retrieval_scores(evaluator, scores):
+    contexts = [SimpleNamespace(id=key, score=value) for key, value in zip(("B", "A"), scores)]
+    doc = SimpleNamespace(id=1, contexts=contexts, reorder_contexts=None)
+    metric = evaluator([doc])
+    export = metric._generate_trec if evaluator is RetrieverMetrics else metric.generate_trec_format
+
+    rows = [line.split() for line in export().splitlines()]
+    assert [row[2] for row in rows] == ["B", "A"]
+    exported = [float(row[4]) for row in rows]
+    if None in scores:
+        assert exported[0] > exported[1]
+    else:
+        assert exported == list(scores)
+    assert [ctx.score for ctx in contexts] == list(scores)

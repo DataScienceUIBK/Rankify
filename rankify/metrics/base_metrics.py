@@ -533,9 +533,12 @@ class Metrics:
         for doc in self.documents:
             
             reordered = doc.reorder_contexts if use_reordered else None
-            for rank, context in enumerate(reordered or doc.contexts):
-                # trec_eval sorts by score, even when the rank column is present.
-                score = len(reordered) - rank if reordered else context.score
+            contexts = reordered or doc.contexts or []
+            # trec_eval sorts by score. Use one scale for the whole query if
+            # retrieval scores are incomplete, so the input order is preserved.
+            use_rank = bool(reordered) or any(getattr(c, "score", None) is None for c in contexts)
+            for rank, context in enumerate(contexts):
+                score = len(contexts) - rank if use_rank else context.score
                 trec_results.append(f"{doc.id} Q0 {context.id} {rank + 1} {score} {name}")
         
         return "\n".join(trec_results)
