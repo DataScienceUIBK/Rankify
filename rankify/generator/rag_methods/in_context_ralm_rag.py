@@ -157,12 +157,15 @@ class InContextRALMRAG(BaseRAGMethod):
                 input_ids = input_ids[..., -(self.max_length - self.max_tokens_to_generate):]
                 attention_mask = attention_mask[..., -(self.max_length - self.max_tokens_to_generate):]
 
+            prompt_length = input_ids.shape[-1]
             with torch.no_grad():
                 outputs = self.model.generate(input_ids, attention_mask=attention_mask, max_new_tokens=self.max_tokens_to_generate,  pad_token_id=self.tokenizer.pad_token_id )
 
-            # Extract generated text
-            generation_str = self.tokenizer.decode(outputs[0].cpu(), skip_special_tokens=True)
-            answer = generation_str[len(prompt):].split("\n")[0]
+            # Decode only newly generated tokens so prompt truncation or
+            # tokenizer normalization never shifts the answer slice.
+            is_encoder_decoder = bool(getattr(getattr(self.model, "config", None), "is_encoder_decoder", False))
+            generated_ids = outputs[0] if is_encoder_decoder else outputs[0][prompt_length:]
+            answer = self.tokenizer.decode(generated_ids.cpu(), skip_special_tokens=True).split("\n")[0].strip()
 
             results.append(answer)
 
