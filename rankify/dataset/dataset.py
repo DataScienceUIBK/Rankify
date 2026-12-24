@@ -264,7 +264,10 @@ class Document:
         else:
             id = None
         contexts = [Context(**ctx) for ctx in data["ctxs"][:n_docs]]
-        return cls(question, answers, contexts, id=id)
+        document = cls(question, answers, contexts, id=id)
+        if data.get("reranked_ctxs") is not None:
+            document.reorder_contexts = [Context(**ctx) for ctx in data["reranked_ctxs"][:n_docs]]
+        return document
 
     def to_dict(self) -> Dict[str, Optional[object]]:
         """
@@ -302,6 +305,29 @@ class Document:
         if self.reorder_contexts is not None:
             reorder_contexts_str = "\n\n".join([str(ctx) for ctx in self.reorder_contexts])
         return f"{self.question}\n\n{self.answers}\n\nContext: \n\n{contexts_str}\nReorder contexts: \n\n{reorder_contexts_str}"
+
+
+def _dpr_entry(doc: Document, save_reranked: bool, save_text: bool) -> dict:
+    """Serialize the retrieval and optional reranking results for one query."""
+    if hasattr(doc.answers, "answers"):
+        answers = doc.answers.answers
+    elif isinstance(doc.answers, (list, tuple)):
+        answers = list(doc.answers)
+    else:
+        answers = [str(doc.answers)]
+
+    entry = {
+        "question": doc.question.question,
+        "answers": answers,
+        "ctxs": [ctx.to_dict(save_text) for ctx in doc.contexts],
+    }
+    # Document.__init__ stringifies IDs, including a missing ID.
+    if getattr(doc, "id", None) not in (None, "None"):
+        entry["query_id"] = doc.id
+    if save_reranked and doc.reorder_contexts is not None:
+        entry["reranked_ctxs"] = [ctx.to_dict(save_text) for ctx in doc.reorder_contexts]
+    return entry
+
 
 class Dataset:
     """
@@ -429,14 +455,14 @@ class Dataset:
     @classmethod
     def load_dataset(cls, filepath:str, n_docs: int= 100) -> List[Document]:
         """
-        Loads the dataset from a JSON file.
+        Loads a DPR dataset from a JSON or JSONL file.
 
         Args:
-            filepath (str): The path to the JSON file containing the dataset.
-            n_docs (int, optional): The number of documents to load. Defaults to 100.
+            filepath (str): The path to the dataset.
+            n_docs (int, optional): Maximum contexts per ranking and question. Defaults to 100.
 
         Returns:
-            list[Document]: A list of Document instances loaded from the JSON file.
+            list[Document]: A list of Document instances loaded from the dataset.
 
         Example:
             ```python
@@ -445,12 +471,11 @@ class Dataset:
             print(len(documents))
             ```
         """
-        with open(filepath , encoding='utf-8') as file:
-            data = json.load(file)
-        data = [Document.from_dict(d,n_docs) for d in data]
+        with open(filepath, encoding="utf-8") as file:
+            if os.fsdecode(filepath).endswith(".jsonl"):
+                return [Document.from_dict(json.loads(line), n_docs) for line in file if line.strip()]
+            return [Document.from_dict(entry, n_docs) for entry in json.load(file)]
 
-        
-        return data
     @classmethod
     def load_dataset_qa(cls, filepath: str) -> List[Document]:
         """
@@ -536,26 +561,7 @@ class Dataset:
             dataset.save_dataset("output.json")
             ```
         """
-        dpr_data = []
-        for doc in self.documents:
-            if hasattr(doc.answers, "answers"):
-                answers = doc.answers.answers
-            elif isinstance(doc.answers, (list, tuple)):
-                answers = list(doc.answers)
-            elif isinstance(doc.answers, str):
-                answers = [doc.answers]
-            else:
-                answers = [str(doc.answers)]
-
-            dpr_entry = {
-                "question": doc.question.question,
-                "answers": answers,
-                "ctxs": [ctx.to_dict(save_text) for ctx in doc.contexts]
-            }
-            if save_reranked:
-                dpr_entry["reranked_ctxs"] = [ctx.to_dict(save_text) for ctx in doc.reorder_contexts]
-
-            dpr_data.append(dpr_entry)
+        dpr_data = [_dpr_entry(doc, save_reranked, save_text) for doc in self.documents]
 
         if output_path.endswith(".json"):
             with open(output_path, 'w', encoding='utf-8') as file:
@@ -596,18 +602,8 @@ class Dataset:
             Dataset.save_documents(documents, "output.json", save_reranked=True, save_text=True)
             ```
         """
-        dpr_data = []
-        for doc in documents:
-            dpr_entry = {
-                "question": doc.question.question,
-                "answers": doc.answers.answers,
-                "ctxs": [ctx.to_dict(save_text) for ctx in doc.contexts]
-            }
-            if save_reranked and doc.reorder_contexts is not None:
-                dpr_entry["reranked_ctxs"] = [ctx.to_dict(save_text) for ctx in doc.reorder_contexts]
+        dpr_data = [_dpr_entry(doc, save_reranked, save_text) for doc in documents]
 
-            dpr_data.append(dpr_entry)
-        
         out_dir = os.path.dirname(output_path)
         if out_dir:
             os.makedirs(out_dir, exist_ok=True)
