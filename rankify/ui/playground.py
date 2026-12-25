@@ -162,7 +162,9 @@ results = rerank.rerank("{query}", documents, top_k={top_k})
             
             # Format contexts
             contexts_text = []
-            for i, ctx in enumerate(result.documents[0].contexts[:n_contexts]):
+            document = result.documents[0]
+            used_contexts = (document.reorder_contexts or document.contexts)[:n_contexts]
+            for i, ctx in enumerate(used_contexts):
                 contexts_text.append(f"**Context {i+1}:**")
                 contexts_text.append(ctx.text[:200] + "...")
                 contexts_text.append("")
