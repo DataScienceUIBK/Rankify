@@ -182,15 +182,16 @@ class ListT5(BaseRanking):
             chunk (List[int]): Indices of passages in the chunk.
 
         Returns:
-            List[int]: Indices of **top-ranked** passages.
+            List[int]: Indices of **top-ranked** passages, most relevant first.
         """
         chunk_texts = self._prepare_texts(question, [contexts[i] for i in chunk])
         input_tensors = self._prepare_inputs(chunk_texts)
         output = self._run_inference(input_tensors)
         ranked_indices = self._get_rel_index(output, k=self.listwise_k)
         
-        # Map relative indices to original chunk indices
-        return [chunk[i - 1] for i in ranked_indices]
+        # ListT5 writes the most relevant passage last, so read the output from the end
+        # and map the relative indices to original chunk indices
+        return [chunk[i - 1] for i in reversed(ranked_indices)]
 
     def _prepare_texts(self, question, contexts):
         """
@@ -257,7 +258,7 @@ class ListT5(BaseRanking):
             k (int): Number of top indices to extract.
 
         Returns:
-            List[int]: Extracted ranked indices.
+            List[int]: Extracted ranked indices, in increasing order of relevance.
         """
         generated_text = self.tokenizer.batch_decode(output.sequences, skip_special_tokens=True)[0]
         return [int(idx) for idx in generated_text.split()[-k:]]
