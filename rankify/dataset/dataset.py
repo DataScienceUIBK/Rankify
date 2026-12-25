@@ -87,8 +87,9 @@ class Answer:
             ```
         """
         if isinstance(answers, str):  # If it's a string, convert it to a list
-            self.answers = [answers]
-        if isinstance(answers, int):
+            # A blank string means that there is no answer
+            self.answers = [answers] if answers.strip() else []
+        elif isinstance(answers, int):
              self.answers = [str(answers)]
         elif isinstance(answers, list):  # If it's a list, ensure all elements are strings
             self.answers = [str(answer) for answer in answers]
