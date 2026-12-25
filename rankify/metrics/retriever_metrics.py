@@ -3,6 +3,9 @@ from typing import Dict, List, Optional
 import warnings
 import sys
 
+from ._validation import validated_inputs
+
+
 class RetrieverMetrics:
     """
     Retrieval-side metrics:
@@ -92,11 +95,12 @@ class RetrieverMetrics:
         """
         Context Precision / Recall (optionally Context Entities Recall).
         """
+        documents, predictions = validated_inputs(self.documents, predictions)
         try:
             from ragas.metrics import LLMContextPrecisionWithReference, LLMContextRecall, ContextEntityRecall
             from ragas import evaluate
             from .ragas_bridge import build_ragas_dataset
-            ds = build_ragas_dataset(self.documents, predictions, use_reordered=use_reordered_contexts)
+            ds = build_ragas_dataset(documents, predictions, use_reordered=use_reordered_contexts)
             llm, embeddings = judge_models.build()
 
             precision = LLMContextPrecisionWithReference(llm=llm)

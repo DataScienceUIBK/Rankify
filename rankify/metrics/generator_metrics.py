@@ -2,6 +2,7 @@
 from typing import Dict, List, Optional
 import warnings
 
+from ._validation import validated_inputs
 from .base_metrics import ExactMatch, F1Score, PrecisionScore, RecallScore, ContainsMatch, BLEUScore
 from .ragas_bridge import RagasModels, build_ragas_dataset, run_ragas_eval
 
@@ -43,12 +44,13 @@ class GeneratorMetrics:
 
     def rouge_l(self, predictions: List[str]) -> Dict[str, float]:
         """Compute ROUGE-L score"""
+        documents, predictions = validated_inputs(self.documents, predictions)
         try:
             from rouge_score import rouge_scorer
             scorer = rouge_scorer.RougeScorer(['rougeL'], use_stemmer=True)
             
             scores = []
-            for doc, pred in zip(self.documents, predictions):
+            for doc, pred in zip(documents, predictions):
                 ans = getattr(doc.answers, "answers", getattr(doc, "answers", []))
                 refs = ans if isinstance(ans, list) else [str(ans)]
                 
@@ -65,12 +67,13 @@ class GeneratorMetrics:
 
     def bertscore(self, predictions: List[str]) -> Dict[str, float]:
         """Compute BERTScore"""
+        documents, predictions = validated_inputs(self.documents, predictions)
         try:
             from bert_score import score as bert_score
             
             cands = []
             refs = []
-            for doc, p in zip(self.documents, predictions):
+            for doc, p in zip(documents, predictions):
                 ans = getattr(doc.answers, "answers", getattr(doc, "answers", []))
                 refs_row = ans if isinstance(ans, list) else [str(ans)]
                 if not refs_row:
@@ -111,9 +114,10 @@ class GeneratorMetrics:
                 - "context_recall"
                 If None, computes all available metrics
         """
+        documents, predictions = validated_inputs(self.documents, predictions)
         try:
             dataset = build_ragas_dataset(
-                self.documents,
+                documents,
                 predictions,
                 use_reordered=use_reordered_contexts
             )
