@@ -16,6 +16,8 @@ from ragas.run_config import RunConfig
 from ragas.llms import LangchainLLMWrapper
 from ragas.embeddings import LangchainEmbeddingsWrapper
 
+from ._validation import validated_inputs
+
 
 def _to_str_question(doc) -> str:
     """Extract question string from document"""
@@ -52,6 +54,7 @@ def _gold_ref(doc) -> Optional[str]:
 
 def build_ragas_dataset(documents, predictions: List[str], use_reordered: bool = True) -> EvaluationDataset:
     """Build RAGAS evaluation dataset from Rankify documents"""
+    documents, predictions = validated_inputs(documents, predictions)
     samples = []
     for doc, pred in zip(documents, predictions):
         samples.append(
