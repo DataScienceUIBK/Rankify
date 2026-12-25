@@ -301,6 +301,8 @@ class BGERetriever(BaseRetriever):
         for i, document in enumerate(tqdm(documents, desc="Processing documents")):
             contexts = []
             for dist, idx in zip(all_distances[i], all_indices[i]):
+                if idx < 0 or idx >= len(self.doc_ids):
+                    continue
                 try:
                     context = self._create_context_from_result(idx, dist, document)
                     if context:
@@ -314,6 +316,8 @@ class BGERetriever(BaseRetriever):
     
     def _create_context_from_result(self, idx: int, score: float, document: Document) -> Context:
         """Create Context object from search result."""
+        if idx < 0 or idx >= len(self.doc_ids):
+            return None
         doc_id = self.doc_ids[idx]
         doc_data = self.doc_texts.get(str(doc_id), {
             "text": "Text not found", 

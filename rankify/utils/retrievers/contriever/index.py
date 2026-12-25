@@ -40,9 +40,16 @@ class Indexer(object):
             end_idx = min((k+1)*index_batch_size, len(query_vectors))
             q = query_vectors[start_idx: end_idx]
             scores, indexes = self.index.search(q, top_docs)
-            # convert to external ids
-            db_ids = [[str(self.index_id_to_db_id[i]) for i in query_top_idxs] for query_top_idxs in indexes]
-            result.extend([(db_ids[i], scores[i]) for i in range(len(db_ids))])
+            # FAISS pads missing results with -1 (e.g. when top_docs > ntotal).
+            for query_top_idxs, query_scores in zip(indexes, scores):
+                valid_ids = []
+                valid_scores = []
+                for idx, score in zip(query_top_idxs, query_scores):
+                    if idx < 0 or idx >= len(self.index_id_to_db_id):
+                        continue
+                    valid_ids.append(str(self.index_id_to_db_id[idx]))
+                    valid_scores.append(score)
+                result.append((valid_ids, np.asarray(valid_scores, dtype=scores.dtype)))
         return result
 
     def serialize(self, dir_path):
