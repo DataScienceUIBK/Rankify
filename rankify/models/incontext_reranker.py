@@ -184,10 +184,9 @@ class InContextReranker(BaseRanking):
         # ICR typically works worse with sliding window, especially with smaller window sizes. Try to fit all documents to be re-ranked in the context as much as possible. 
         self.reverse_doc_order = kwargs.get("reverse_doc_order", False)
         self.sliding_window_size = kwargs.get("sliding_window_size", 10)
-        if self.sliding_window_size is None:
-            self.sliding_window_stride = self.sliding_window_size//2
-        else:
-            self.sliding_window_stride = self.sliding_window_size
+        if self.sliding_window_size == 0:
+            raise ValueError("sliding_window_size must be positive, negative (all docs), or None")
+        self.sliding_window_stride = self.sliding_window_size
         
     def _setup_llm_prompts(self, prompt_template, base_llm_name):
         """
@@ -239,8 +238,11 @@ class InContextReranker(BaseRanking):
         """
         max_length = 300
         for document in tqdm(documents, desc="Reranking Documents"):
+            if not document.contexts:
+                document.reorder_contexts = []
+                continue
             query = document.question.question
-            contexts = [ctx.text.split()[:int(max_length)] for ctx in document.contexts]
+            contexts = [" ".join((ctx.text or "").split()[:int(max_length)]) for ctx in document.contexts]
             
             # Perform reranking with sliding windows
             #print(contexts)
@@ -277,9 +279,20 @@ class InContextReranker(BaseRanking):
         """
         
         N_docs = len(documents)
+        if N_docs == 0:
+            return ([], []), [] if return_per_doc_results == 'tok' else None
 
-        if self.sliding_window_size < 0:
-            self.sliding_window_size = N_docs
+        if self.sliding_window_size is None or self.sliding_window_size < 0:
+            window_size = N_docs
+            stride = N_docs
+        else:
+            window_size = self.sliding_window_size
+            stride = self.sliding_window_stride
+            if window_size <= 0 or stride is None or stride <= 0 or stride > window_size:
+                raise ValueError(
+                    "sliding_window_size and sliding_window_stride must be positive, "
+                    "with sliding_window_stride <= sliding_window_size"
+                )
             
         sorted_doc_ids = list(range(N_docs))
         sorted_doc_ids.reverse()
@@ -291,7 +304,7 @@ class InContextReranker(BaseRanking):
             per_doc_results = None
         
         _i = 0
-        _j = min(self.sliding_window_size, N_docs)
+        _j = min(window_size, N_docs)
         while True:
             
             ids = [sorted_doc_ids[i] for i in range(_i, _j)]
@@ -307,17 +320,17 @@ class InContextReranker(BaseRanking):
                 sorted_doc_ids[i] = __sorted_doc_ids[i-_i]
 
             if _j < N_docs:
-                sorted_doc_scores.extend(_sorted_doc_scores[:self.sliding_window_stride])
+                sorted_doc_scores.extend(_sorted_doc_scores[:stride])
                 if return_per_doc_results == 'tok':
-                    per_doc_results.extend(_per_doc_results[:self.sliding_window_stride])
+                    per_doc_results.extend(_per_doc_results[:stride])
             else:
                 sorted_doc_scores.extend(_sorted_doc_scores)
                 if return_per_doc_results == 'tok':
                     per_doc_results.extend(_per_doc_results)
                 break
 
-            _i += self.sliding_window_stride
-            _j += self.sliding_window_stride
+            _i += stride
+            _j += stride
             _j = min(_j, N_docs)
             
         
