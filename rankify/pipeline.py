@@ -17,6 +17,7 @@ Example:
     ```
 """
 
+import copy
 from typing import Any, Dict, List, Optional, Union
 from dataclasses import dataclass, field
 
@@ -251,7 +252,7 @@ class Pipeline:
         # Step 3: Generate (RAG only)
         answers = None
         if self._generator:
-            answers = self._generator.generate(documents)
+            answers = self._generator.generate(self._generation_documents(documents))
         
         return PipelineResult(
             query=query,
@@ -263,6 +264,20 @@ class Pipeline:
             }
         )
     
+    def _generation_documents(self, documents: List[Document]) -> List[Document]:
+        """Copy the documents with only their best ``top_k`` contexts, for the generator.
+
+        Generators read ``contexts``, while rerankers write ``reorder_contexts``. The
+        originals are left alone so the result keeps the full retrieval output.
+        """
+        selected = []
+        for document in documents:
+            contexts = document.reorder_contexts or document.contexts or []
+            document = copy.copy(document)
+            document.contexts = contexts[:self.config["top_k"]]
+            selected.append(document)
+        return selected
+
     def run(
         self,
         query: Union[str, List[str]],
