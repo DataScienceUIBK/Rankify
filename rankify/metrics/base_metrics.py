@@ -11,6 +11,7 @@ import subprocess
 import sys
 import os
 
+from ._trec import trec_scores
 from ._validation import validate_prediction_count
 
 
@@ -535,11 +536,9 @@ class Metrics:
             
             reordered = doc.reorder_contexts if use_reordered else None
             contexts = reordered or doc.contexts or []
-            # trec_eval sorts by score. Use one scale for the whole query if
-            # retrieval scores are incomplete, so the input order is preserved.
-            use_rank = bool(reordered) or any(getattr(c, "score", None) is None for c in contexts)
+            scores = trec_scores(contexts, reordered=bool(reordered))
             for rank, context in enumerate(contexts):
-                score = len(contexts) - rank if use_rank else context.score
+                score = scores[rank]
                 trec_results.append(f"{doc.id} Q0 {context.id} {rank + 1} {score} {name}")
         
         return "\n".join(trec_results)

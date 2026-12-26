@@ -3,6 +3,7 @@ from typing import Dict, List, Optional
 import warnings
 import sys
 
+from ._trec import trec_scores
 from ._validation import validated_inputs
 
 
@@ -45,11 +46,9 @@ class RetrieverMetrics:
         for doc in self.documents:
             reordered = getattr(doc, "reorder_contexts", None) if use_reordered else None
             contexts = reordered or doc.contexts or []
-            # trec_eval sorts by score. Use one scale for the whole query if
-            # retrieval scores are incomplete, so the input order is preserved.
-            use_rank = bool(reordered) or any(getattr(c, "score", None) is None for c in contexts)
+            scores = trec_scores(contexts, reordered=bool(reordered))
             for rank, ctx in enumerate(contexts):
-                score = len(contexts) - rank if use_rank else ctx.score
+                score = scores[rank]
                 rows.append(f"{doc.id} Q0 {ctx.id} {rank + 1} {score} {name}")
         return "\n".join(rows)
 
