@@ -6,12 +6,11 @@ import collections
 import math
 from functools import lru_cache
 from collections import Counter
-import tempfile
 import subprocess
 import sys
 import os
 
-from ._trec import trec_scores
+from ._trec import trec_scores, write_trec_run
 from ._validation import validate_prediction_count
 
 
@@ -566,9 +565,7 @@ class Metrics:
 
         results = {}
 
-        with tempfile.NamedTemporaryFile(delete=False, mode="w") as trec_file:
-            trec_file.write(self.generate_trec_format(use_reordered))
-            trec_file_path = trec_file.name
+        trec_file_path = write_trec_run(self.generate_trec_format(use_reordered))
 
         # Path to the TREC qrels file (ground-truth relevance file)
         # Ensure `trec_eval` is installed and accessible
