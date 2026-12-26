@@ -39,3 +39,21 @@ def test_trec_retrieval_scores(evaluator, scores):
     else:
         assert exported == list(scores)
     assert [ctx.score for ctx in contexts] == list(scores)
+
+
+@pytest.mark.parametrize("evaluator", [Metrics, BaseMetrics, RetrieverMetrics])
+def test_trec_breaks_score_ties_in_input_order(evaluator):
+    # trec_eval would put Z ahead of A on equal scores, ignoring the rank column.
+    contexts = [
+        SimpleNamespace(id="A", score=2.0),
+        SimpleNamespace(id="Z", score=2.0),
+        SimpleNamespace(id="C", score=10.0),
+    ]
+    doc = SimpleNamespace(id=1, contexts=contexts, reorder_contexts=None)
+    metric = evaluator([doc])
+    export = metric._generate_trec if evaluator is RetrieverMetrics else metric.generate_trec_format
+
+    rows = [line.split() for line in export().splitlines()]
+    scores = {row[2]: float(row[4]) for row in rows}
+    assert scores["C"] > scores["A"] > scores["Z"]
+    assert [ctx.score for ctx in contexts] == [2.0, 2.0, 10.0]
