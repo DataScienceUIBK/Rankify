@@ -225,7 +225,10 @@ def encode_contriever_chunk(chunk, tokenizer, model, batch_size, device) -> tupl
         inputs = tokenizer(texts, return_tensors="pt", padding=True, truncation=True, max_length=512).to(device)
         with torch.no_grad():
             outputs = model(**inputs)
-            embeddings = torch.mean(outputs.last_hidden_state, dim=1).cpu().numpy()
+            # Mean over real tokens only, as the Contriever query encoder does
+            mask = inputs["attention_mask"].unsqueeze(-1)
+            hidden = outputs.last_hidden_state.masked_fill(~mask.bool(), 0.0)
+            embeddings = (hidden.sum(dim=1) / mask.sum(dim=1)).cpu().numpy()
 
         all_embeddings.append(embeddings)
         ids.extend(batch_ids)
