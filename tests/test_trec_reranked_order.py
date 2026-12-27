@@ -24,7 +24,9 @@ def test_trec_scores_follow_reranked_order(evaluator):
 
 
 @pytest.mark.parametrize("evaluator", [Metrics, BaseMetrics, RetrieverMetrics])
-@pytest.mark.parametrize("scores", [(None, None), (None, 9.5), (0.0, -1.5)])
+@pytest.mark.parametrize(
+    "scores", [(None, None), (None, 9.5), (0.0, -1.5), (float("inf"), float("-inf"))]
+)
 def test_trec_retrieval_scores(evaluator, scores):
     contexts = [SimpleNamespace(id=key, score=value) for key, value in zip(("B", "A"), scores)]
     doc = SimpleNamespace(id=1, contexts=contexts, reorder_contexts=None)
@@ -39,6 +41,25 @@ def test_trec_retrieval_scores(evaluator, scores):
     else:
         assert exported == list(scores)
     assert [ctx.score for ctx in contexts] == list(scores)
+
+
+@pytest.mark.parametrize("evaluator", [Metrics, BaseMetrics, RetrieverMetrics])
+@pytest.mark.parametrize(
+    "scores", [(1.0, float("nan"), 1.0), (None, "NaN", 2.0), (1.0, 2.0, float("nan"))]
+)
+def test_trec_rejects_nan_unless_reranked(evaluator, scores):
+    contexts = [SimpleNamespace(id=key, score=value) for key, value in zip("ABC", scores)]
+    doc = SimpleNamespace(id=1, contexts=contexts, reorder_contexts=contexts[::-1])
+    metric = evaluator([doc])
+    export = metric._generate_trec if evaluator is RetrieverMetrics else metric.generate_trec_format
+
+    with pytest.raises(ValueError, match="NaN"):
+        export()
+    assert export(use_reordered=True).splitlines() == [
+        "1 Q0 C 1 3 rankify",
+        "1 Q0 B 2 2 rankify",
+        "1 Q0 A 3 1 rankify",
+    ]
 
 
 @pytest.mark.parametrize("evaluator", [Metrics, BaseMetrics, RetrieverMetrics])

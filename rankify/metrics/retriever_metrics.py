@@ -3,7 +3,7 @@ from typing import Dict, List, Optional
 import warnings
 import sys
 
-from ._trec import trec_scores
+from ._trec import trec_scores, write_trec_run
 from ._validation import validated_inputs
 
 
@@ -53,7 +53,8 @@ class RetrieverMetrics:
         return "\n".join(rows)
 
     def trec_eval(self, ndcg_cuts=[10], map_cuts=[100], mrr_cuts=[10], qrel='dl19', use_reordered=False) -> Dict[str, float]:
-        import tempfile, subprocess, os
+        import os
+        import subprocess
         if os.path.exists(qrel):
             qrel_path = qrel
         elif qrel in self.QREL_MAPPING:
@@ -61,9 +62,7 @@ class RetrieverMetrics:
         else:
             raise ValueError(f"Invalid qrel: {qrel}")
 
-        with tempfile.NamedTemporaryFile(delete=False, mode="w") as trec_file:
-            trec_file.write(self._generate_trec(use_reordered))
-            trec_file_path = trec_file.name
+        trec_file_path = write_trec_run(self._generate_trec(use_reordered))
 
         def run(cmd):
             try:
