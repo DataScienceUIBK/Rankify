@@ -18,6 +18,7 @@ Below is an overview of the modules, classes, and functions available in **Ranki
 - [Contriever Retriever](retrievers/contriever.md) - Contrastive retriever
 - [Online Retriever](retrievers/online.md) - Real-time web retrieval
 - [HyDE Retriever](retrievers/hyde.md) - Hypothetical Document Embeddings
+- [ExpandR Retriever](retrievers/expandr.md) - Aligned LLM query expansion dense retriever
 
 ## Indexing Module
 - [Indexing](indexing.md) - Build custom search indices

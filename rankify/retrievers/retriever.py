@@ -10,6 +10,7 @@ from .colbert_retriever import ColBERTRetriever
 from .contriever_retriever import ContrieverRetriever
 from .online_retriever import OnlineRetriever
 from .hyde_retriever import HydeRetriever
+from .expandr_retriever import ExpandRRetriever
 from .diver_dense_retriever import DiverDenseRetriever
 from .diver_bm25_retriever import DiverBM25Retriever
 from .reasonir_retriever import ReasonIRRetriever
@@ -31,6 +32,7 @@ METHOD_MAP: Dict[str, Type[BaseRetriever]] = {
     "contriever": ContrieverRetriever, 
     "online": OnlineRetriever, 
     "hyde": HydeRetriever, 
+    "expandr": ExpandRRetriever,
     "diver-dense": DiverDenseRetriever,
     "diver-bm25": DiverBM25Retriever,
     "reasonir": ReasonIRRetriever,
@@ -149,7 +151,11 @@ class Retriever:
             # Add index_folder if provided
             if self.index_folder:
                 init_params["index_folder"] = self.index_folder
-            
+
+            # Forward encoder_name for ExpandR when explicitly provided
+            if self.encoder_name and self.method == "expandr":
+                init_params["encoder_name"] = self.encoder_name
+
             # Add method parameter for dense retrievers
             if self.method in ["dpr-multi", "dpr-single", "bpr-single"]:
                 init_params["method"] = self.method
