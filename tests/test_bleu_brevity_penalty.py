@@ -25,6 +25,20 @@ def test_short_prefix_is_penalized(metric_class):
 
 
 @pytest.mark.parametrize("metric_class", [BLEUScore, BaseBLEUScore])
+@pytest.mark.parametrize(
+    "other_reference, expected",
+    [
+        ("paris", math.exp(1 - 5 / 4)),  # 5 tokens is closer to 4 than 1.
+        ("eiffel tower location", 1.0),  # Equidistant: prefer the shorter reference.
+    ],
+)
+def test_closest_reference_length_for_brevity_penalty(metric_class, other_reference, expected):
+    answers = ["eiffel tower is located here", other_reference]
+    score, _ = metric_class({}).calculate_metric(_data("eiffel tower is located", answers))
+    assert score["bleu_score"] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("metric_class", [BLEUScore, BaseBLEUScore])
 def test_exact_prediction_scores_one(metric_class):
     score, _ = metric_class({}).calculate_metric(_data(REFERENCE, [REFERENCE]))
     assert score["bleu_score"] == pytest.approx(1.0)
