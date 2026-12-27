@@ -20,7 +20,7 @@ class ColBERTReranker(BaseRanking):
         model_name (str): The pretrained ColBERT model to be used for reranking.
         api_key (str, optional): API key for external services (not used in this model).
         device (str): The device on which the model runs (`cuda` if available, otherwise `cpu`).
-        batch_size (int): The batch size for encoding documents and queries (default: 32).
+        batch_size (int): Maximum passages per encoding and MaxSim batch (default: 32).
         normalize (bool): Whether to normalize embeddings for cosine similarity computation (default: True).
         query_token (str): Special token used to distinguish query embeddings (default: `[unused0]`).
         document_token (str): Special token used to distinguish document embeddings (default: `[unused1]`).
@@ -149,21 +149,25 @@ class ColBERTReranker(BaseRanking):
         Returns:
             List[float]: Relevance scores for each context.
         """
+        if not contexts:
+            return []
+
         query_encoding = self._query_encode([query])
-        documents_encoding = self._document_encode(contexts)
         query_embeddings = self._to_embs(query_encoding)
-        document_embeddings = self._to_embs(documents_encoding)
-        scores = (
-            _colbert_score(
-                query_embeddings,
-                document_embeddings,
-                query_encoding["attention_mask"],
-                documents_encoding["attention_mask"],
+
+        # Keep only the scores across batches.
+        scores = []
+        for start in range(0, len(contexts), self.batch_size):
+            batch = self._document_encode(contexts[start : start + self.batch_size])
+            scores.append(
+                _colbert_score(
+                    query_embeddings,
+                    self._to_embs(batch),
+                    query_encoding["attention_mask"],
+                    batch["attention_mask"],
+                )[0]
             )
-            .cpu()
-            .tolist()[0]
-        )
-        return scores
+        return torch.cat(scores).cpu().tolist()
 
     def _query_encode(self, query: list[str]):
         """
@@ -189,25 +193,9 @@ class ColBERTReranker(BaseRanking):
         Returns:
             Dict[str, torch.Tensor]: Tokenized document encoding.
         """
-        tokenized_doc_lengths = [
-            len(
-                self.tokenizer.encode(
-                    doc, max_length=self.doc_max_length, truncation=True
-                )
-            )
-            for doc in documents
-        ]
-        max_length = max(tokenized_doc_lengths)
-        max_length = (
-            ceil(max_length / 32) * 32
-        )  # Round up to the nearest multiple of 32
-        max_length = max(
-            max_length, self.query_max_length
-        )  # Ensure not smaller than query_max_length
-        max_length = int(
-            min(max_length, self.doc_max_length)
-        )  # Ensure not larger than doc_max_length
-        return self._encode(documents, self.document_token_id, max_length)
+        # _encode reserves a slot for the document marker. Only padding should
+        # depend on the other passages in the batch, never truncation.
+        return self._encode(documents, self.document_token_id, self.doc_max_length)
 
     def _encode(
         self,
@@ -288,15 +276,7 @@ class ColBERTReranker(BaseRanking):
         Returns:
             torch.Tensor: ColBERT embeddings.
         """
-        with torch.inference_mode():
-            batched_embs = []
-            for i in range(0, encoding["input_ids"].size(0), self.batch_size):
-                batch_encoding = {
-                    key: val[i : i + self.batch_size] for key, val in encoding.items()
-                }
-                batch_embs = self.model(**batch_encoding)
-                batched_embs.append(batch_embs)
-            embs = torch.cat(batched_embs, dim=0)
+        embs = self.model(**encoding)
         if self.normalize:
             embs = embs / embs.norm(dim=-1, keepdim=True)
         return embs
