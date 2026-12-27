@@ -94,6 +94,14 @@ if FASTAPI_AVAILABLE:
         generator: Optional[str] = None
 
 
+def _response_id(context_id: Any, position: int) -> str:
+    """Return a context ID as the string the API promises, or its position if it has none."""
+    # Some retrievers and clients use integer IDs, and 0 is a valid one.
+    if context_id is None or context_id == "":
+        return str(position)
+    return str(context_id)
+
+
 class RankifyServer:
     """
     FastAPI-based server for Rankify.
@@ -257,7 +265,7 @@ class RankifyServer:
                 query=request.query,
                 documents=[
                     DocumentResponse(
-                        id=ctx.id or str(i),
+                        id=_response_id(ctx.id, i),
                         text=ctx.text,
                         title=ctx.title if hasattr(ctx, 'title') else None,
                         score=ctx.score if hasattr(ctx, 'score') else None,
@@ -301,7 +309,7 @@ class RankifyServer:
                 query=request.query,
                 documents=[
                     DocumentResponse(
-                        id=ctx.id or str(i),
+                        id=_response_id(ctx.id, i),
                         text=ctx.text,
                         title=ctx.title if hasattr(ctx, 'title') else None,
                         score=ctx.score if hasattr(ctx, 'score') else None,
@@ -354,7 +362,7 @@ class RankifyServer:
                 answer=answer,
                 contexts=[
                     DocumentResponse(
-                        id=ctx.id or str(i),
+                        id=_response_id(ctx.id, i),
                         text=ctx.text[:500],  # Truncate for response
                         title=ctx.title if hasattr(ctx, 'title') else None,
                         score=ctx.score if hasattr(ctx, 'score') else None,
