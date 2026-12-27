@@ -351,9 +351,14 @@ class BLEUScore(BaseMetric):
         translation_length = 0
 
         for references, translation in zip(reference_corpus, translation_corpus):
+            candidate_length = len(translation)
             if references:
-                reference_length += min(len(r) for r in references)
-            translation_length += len(translation)
+                # BLEU uses the closest length per candidate, breaking ties toward the shorter reference.
+                reference_length += min(
+                    map(len, references),
+                    key=lambda length: (abs(length - candidate_length), length),
+                )
+            translation_length += candidate_length
 
             merged_ref_ngram_counts = collections.Counter()
             for reference in references:
