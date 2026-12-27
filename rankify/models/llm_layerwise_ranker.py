@@ -144,7 +144,7 @@ class LLMLayerWiseRanker(BaseRanking):
         sep_inputs = self.tokenizer(sep, return_tensors=None, add_special_tokens=False)[
             "input_ids"
         ]
-        inputs = []
+        inputs, query_lengths, prompt_lengths = [], [], []
         for query, passage in pairs:
             query_inputs = self.tokenizer(
                 f"A: {query}",
@@ -173,14 +173,51 @@ class LLMLayerWiseRanker(BaseRanking):
             item["input_ids"] = item["input_ids"] + sep_inputs + prompt_inputs
             item["attention_mask"] = [1] * len(item["input_ids"])
             inputs.append(item)
+            query_lengths.append(1 + len(query_inputs["input_ids"]) + len(sep_inputs))
+            prompt_lengths.append(len(sep_inputs) + len(prompt_inputs))
 
-        return self.tokenizer.pad(
+        encoded = self.tokenizer.pad(
             inputs,
             padding=True,
             max_length=max_sequence_length + len(sep_inputs) + len(prompt_inputs),
             pad_to_multiple_of=8,
             return_tensors="pt",
         )
+        return encoded, query_lengths, prompt_lengths
+
+    @staticmethod
+    def _last_token(logits: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
+        # Inputs are padded on the right, so the last token differs per row.
+        last = attention_mask.sum(dim=1).long() - 1
+        rows = torch.arange(logits.shape[0], device=logits.device)
+        return logits[rows, last.to(logits.device)]
+
+    def _score_batch(self, pairs) -> List[float]:
+        inputs, query_lengths, prompt_lengths = self._get_inputs(
+            pairs, max_sequence_length=self.max_sequence_length
+        )
+        inputs = {k: v.to(self.device) for k, v in inputs.items()}
+
+        params = dict(self.params)
+        if params.get("compress_ratio") is not None:
+            # Token compression needs to know where the passage starts and ends.
+            params["query_lengths"] = query_lengths
+            params["prompt_lengths"] = prompt_lengths
+
+        outputs = self.model(**inputs, return_dict=True, **params)
+
+        if isinstance(outputs.logits, (tuple, list)):
+            # Layerwise models return one (batch, seq_len) score tensor per layer.
+            # Compression shortens the sequence, so prefer the masks it returns.
+            masks = getattr(outputs, "attention_masks", None)
+            mask = masks[-1] if masks is not None else inputs["attention_mask"]
+            scores = self._last_token(outputs.logits[-1], mask)
+        else:
+            # Causal LM rerankers score a pair by the logit of "Yes".
+            yes_id = self.tokenizer("Yes", add_special_tokens=False)["input_ids"][0]
+            scores = self._last_token(outputs.logits, inputs["attention_mask"])[:, yes_id]
+
+        return scores.float().cpu().tolist()
 
     @torch.no_grad()
     def rank(self, documents: List[Document]) -> List[Document]:
@@ -202,24 +239,7 @@ class LLMLayerWiseRanker(BaseRanking):
             scores = []
 
             for batch in batched_pairs:
-                inputs = self._get_inputs(batch, max_sequence_length=self.max_sequence_length)
-                inputs = {k: v.to(self.device) for k, v in inputs.items()}
-                print(self.params)
-                #aaaaaaa
-                outputs = self.model(**inputs, return_dict=True, **self.params)
-                #print(f"[DEBUG] Hidden states returned: {len(outputs.hidden_states)}")
-
-                all_scores = [
-                    scores[:, -1]
-                    .view(
-                        -1,
-                    )
-                    .float()
-                    for scores in outputs[0]
-                ]
-                batch_scores = all_scores[-1].cpu().numpy().tolist()
-
-                scores.extend(batch_scores)
+                scores.extend(self._score_batch(batch))
 
             # Assign scores and reorder
             contexts = copy.deepcopy(doc.contexts)
@@ -233,20 +253,4 @@ class LLMLayerWiseRanker(BaseRanking):
 
     @torch.inference_mode()
     def score(self, query: str, doc: str) -> float:
-        inputs = self._get_inputs(
-            [(query, doc)], max_sequence_length=self.max_sequence_length
-        )
-        inputs = {k: v.to(self.device) for k, v in inputs.items()}
-
-        outputs = self.model(**inputs, return_dict=True, **self.params)
-        all_scores = [
-            scores[:, -1]
-            .view(
-                -1,
-            )
-            .float()
-            for scores in outputs[0]
-        ]
-        score = all_scores[-1].item()
-
-        return score
+        return self._score_batch([(query, doc)])[0]
