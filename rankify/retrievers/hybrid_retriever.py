@@ -306,7 +306,11 @@ class HybridRetriever:
                 
                 # Normalize and weight the score
                 if result.scores and j < len(result.scores):
-                    normalized = (result.scores[j] - min_score) / score_range
+                    if max_score == min_score:
+                        # No spread to normalise: every hit is equally relevant.
+                        normalized = 1.0
+                    else:
+                        normalized = (result.scores[j] - min_score) / score_range
                 else:
                     normalized = 1.0 / (j + 1)
                 
