@@ -10,6 +10,7 @@ from transformers import (
 from tqdm import tqdm  # Import tqdm for progress tracking
 
 from rankify.utils.helper import get_device,get_dtype
+from rankify.utils.remote_code import resolve_trust_remote_code
 
 class TransformerRanker(BaseRanking):
     """
@@ -68,11 +69,13 @@ class TransformerRanker(BaseRanking):
                 - batch_size (int, optional): Batch size for inference (default: `16`).
                 - device (str, optional): Device (`"cpu"`, `"cuda"`, `"auto"`). Default is `"cuda"`.
                 - dtype (torch.dtype, optional): Data type for inference (`torch.float32` or `torch.bfloat16`).
+                - trust_remote_code (bool, optional): Allow the model repository to run its own code.
+                  Defaults to `True` only for built-in models that need it (see `rankify.utils.remote_code`).
         """
         device = kwargs.get("device", "cuda")
         self.device = get_device(device)
         self.dtype = get_dtype( kwargs.get("dtype", torch.float32), self.device)
-        self.trust_remote_code = kwargs.get("trust_remote_code", False)
+        self.trust_remote_code = resolve_trust_remote_code(model_name, kwargs.get("trust_remote_code"))
         self.model = AutoModelForSequenceClassification.from_pretrained(
             model_name,
             num_labels=1, 

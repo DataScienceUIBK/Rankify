@@ -8,8 +8,8 @@ from rankify.utils.retrievers.colbert.colbert.modeling.tokenization.utils import
 from rankify.utils.retrievers.colbert.colbert.parameters import DEVICE
 
 class DocTokenizer():
-    def __init__(self, config: ColBERTConfig):
-        HF_ColBERT = class_factory(config.checkpoint)
+    def __init__(self, config: ColBERTConfig, trust_remote_code: bool = False):
+        HF_ColBERT = class_factory(config.checkpoint, trust_remote_code=trust_remote_code)
         self.tok = HF_ColBERT.raw_tokenizer_from_pretrained(config.checkpoint)
 
         self.config = config

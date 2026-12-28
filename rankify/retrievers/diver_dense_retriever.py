@@ -22,6 +22,7 @@ from torchmetrics.functional.pairwise import pairwise_cosine_similarity
 from pyserini.eval.evaluate_dpr_retrieval import has_answers, SimpleTokenizer
 
 from .base_retriever import BaseRetriever
+from rankify.utils.remote_code import resolve_trust_remote_code
 from rankify.dataset.dataset import Document, Context
 
 # Optional imports for specific models
@@ -104,7 +105,7 @@ class DiverDenseRetriever(BaseRetriever):
         
         checkpoint: Optional[str] = None,
         device: Optional[str] = None,
-        trust_remote_code: bool = False,
+        trust_remote_code: Optional[bool] = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -123,6 +124,7 @@ class DiverDenseRetriever(BaseRetriever):
 
         self.model_id = model_id
         self.checkpoint = checkpoint
+        # None means: allow repository code only for the built-in models that need it.
         self.trust_remote_code = trust_remote_code
         self.task = task
         self.instruction_query = instruction_query
@@ -151,6 +153,10 @@ class DiverDenseRetriever(BaseRetriever):
 
         self.doc_emb = self._load_or_build_doc_embeddings()
 
+    def _trust(self, model_name: str) -> bool:
+        """Whether ``model_name`` may run code from its repository (see ``rankify.utils.remote_code``)."""
+        return resolve_trust_remote_code(model_name, self.trust_remote_code)
+
     def _load_model(self):
         # SentenceTransformer models
         if self.model_id == "bge":
@@ -160,9 +166,9 @@ class DiverDenseRetriever(BaseRetriever):
         elif self.model_id == "contriever_st":
             self.model = SentenceTransformer('nishimoto/contriever-sentencetransformer', device=self.device)
         elif self.model_id == "nomic":
-            self.model = SentenceTransformer("nomic-ai/nomic-embed-text-v1", trust_remote_code=self.trust_remote_code, device=self.device)
+            self.model = SentenceTransformer("nomic-ai/nomic-embed-text-v1", trust_remote_code=self._trust("nomic-ai/nomic-embed-text-v1"), device=self.device)
         elif self.model_id == "diver":
-            self.model = SentenceTransformer("AQ-MedAI/Diver-Retriever-4B", trust_remote_code=self.trust_remote_code, device=self.device)
+            self.model = SentenceTransformer("AQ-MedAI/Diver-Retriever-4B", trust_remote_code=self._trust("AQ-MedAI/Diver-Retriever-4B"), device=self.device)
         elif self.model_id == "inst-l":
             self.model = SentenceTransformer("hkunlp/instructor-large", device=self.device)
             self.model.max_seq_length = self.doc_max_length
@@ -178,14 +184,14 @@ class DiverDenseRetriever(BaseRetriever):
                 elif self.model_id == 'e5': checkpoint = 'intfloat/e5-mistral-7b-instruct'
                 elif self.model_id == 'rader': checkpoint = 'Raderspace/RaDeR_Qwen_25_7B_instruct_MATH_LLMq_CoT_lexical'
             
-            self.tokenizer = AutoTokenizer.from_pretrained(checkpoint, trust_remote_code=self.trust_remote_code)
-            self.model = AutoModel.from_pretrained(checkpoint, device_map="auto", trust_remote_code=self.trust_remote_code).eval()
+            self.tokenizer = AutoTokenizer.from_pretrained(checkpoint, trust_remote_code=self._trust(checkpoint))
+            self.model = AutoModel.from_pretrained(checkpoint, device_map="auto", trust_remote_code=self._trust(checkpoint)).eval()
             
         # M2
         elif self.model_id == "m2":
             checkpoint = self.checkpoint or "togethercomputer/m2-bert-80M-32k-retrieval"
             self.tokenizer = AutoTokenizer.from_pretrained("bert-base-uncased", model_max_length=32768)
-            self.model = AutoModelForSequenceClassification.from_pretrained(checkpoint, trust_remote_code=self.trust_remote_code).eval()
+            self.model = AutoModelForSequenceClassification.from_pretrained(checkpoint, trust_remote_code=self._trust(checkpoint)).eval()
             # M2 usually runs on CPU/GPU via HF, ensure device
             self.model.to(self.device)
 

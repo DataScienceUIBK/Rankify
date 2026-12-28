@@ -4,6 +4,7 @@ from rankify.dataset.dataset import Document
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from rankify.utils.helper import get_device,get_dtype
+from rankify.utils.remote_code import resolve_trust_remote_code
 import torch
 from tqdm import tqdm  # Import tqdm for progress tracking
 import copy
@@ -87,7 +88,8 @@ class LLMLayerWiseRanker(BaseRanking):
             method (str, optional): The **reranking method name**.
             model_name (str, optional): The **name of the pre-trained model** (default: `"BAAI/bge-reranker-v2.5-gemma2-lightweight"`).
             api_key (str, optional): API key for **authentication** (if needed).
-            kwargs (dict): Additional configuration arguments (e.g., `max_sequence_length`, `batch_size`, `device`, `dtype`).
+            kwargs (dict): Additional configuration arguments (e.g., `max_sequence_length`, `batch_size`, `device`, `dtype`,
+                `trust_remote_code`; the latter defaults to `True` only for built-in models that need it).
         """
         
         max_sequence_length= kwargs.get("max_sequence_length", 1024)
@@ -102,7 +104,7 @@ class LLMLayerWiseRanker(BaseRanking):
         self.model_name = model_name
         
         self.dtype = get_dtype( kwargs.get("dtype", torch.float16), self.device)
-        self.trust_remote_code = kwargs.get("trust_remote_code", False)
+        self.trust_remote_code = resolve_trust_remote_code(model_name, kwargs.get("trust_remote_code"))
 
         self.tokenizer = AutoTokenizer.from_pretrained(
             model_name,

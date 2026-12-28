@@ -1,4 +1,8 @@
-"""Model wrappers and ColBERT class_factory must default trust_remote_code to False."""
+"""Model wrappers and ColBERT class_factory must default trust_remote_code to False.
+
+The exception is Rankify's built-in models that cannot load without their own code
+(``rankify.utils.remote_code``); an explicit choice always wins.
+"""
 
 import importlib.util
 import json
@@ -211,7 +215,10 @@ def test_diver_dense_retriever_trust_remote_code(load_retriever_module, model_id
         mod.DiverDenseRetriever(
             corpus_path="dummy.jsonl", model_id=model_id, checkpoint="fake/ckpt", device="cpu", **kwargs
         )
-        if model_id in ("nomic", "diver"):
+        if model_id == "nomic":
+            # nomic-embed-text-v1 is a built-in that needs its own code, so it is on by default.
+            assert mock_st.call_args.kwargs["trust_remote_code"] is True
+        elif model_id == "diver":
             assert mock_st.call_args.kwargs["trust_remote_code"] is opt_in
         elif model_id == "sf":
             assert mock_tok.call_args.kwargs["trust_remote_code"] is opt_in
@@ -377,3 +384,190 @@ def test_transformer_ranker_does_not_execute_untrusted_auto_map_code(tmp_path):
     TransformerRanker(method="transformer_ranker", model_name=str(model_dir), device="cpu")
 
     assert not marker.exists(), "Untrusted auto_map module code executed without trust_remote_code=True"
+
+
+# --- Built-in models that need their repository code -------------------------
+
+from rankify.utils.remote_code import BUILTIN_REMOTE_CODE_MODELS, resolve_trust_remote_code
+
+
+def test_resolve_trust_remote_code_defaults_on_only_for_builtins():
+    for name in BUILTIN_REMOTE_CODE_MODELS:
+        assert resolve_trust_remote_code(name) is True
+    assert resolve_trust_remote_code("fake/model") is False
+    assert resolve_trust_remote_code(None) is False
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_resolve_trust_remote_code_explicit_choice_wins(explicit):
+    for name in ("jinaai/jina-reranker-v1-tiny-en", "fake/model"):
+        assert resolve_trust_remote_code(name, explicit) is explicit
+
+
+def test_builtin_remote_code_models_are_models_rankify_ships():
+    from rankify.utils.pre_defind_models import HF_PRE_DEFIND_MODELS
+
+    shipped = set(HF_PRE_DEFIND_MODELS["transformer_ranker"].values())
+    shipped |= set(HF_PRE_DEFIND_MODELS["llm_layerwise_ranker"].values())
+    retriever_sources = "".join(
+        (ROOT / "rankify" / "retrievers" / f).read_text(encoding="utf-8")
+        for f in ("reasonir_retriever.py", "diver_dense_retriever.py")
+    )
+    for name in BUILTIN_REMOTE_CODE_MODELS:
+        assert name in shipped or f'"{name}"' in retriever_sources, name
+
+
+@pytest.mark.parametrize("kwargs, expected", [({}, True), ({"trust_remote_code": False}, False)])
+def test_transformer_ranker_builtin_remote_code_model(kwargs, expected):
+    with (
+        patch(
+            "rankify.models.transformer_ranker.AutoModelForSequenceClassification.from_pretrained",
+            return_value=_fake_model(),
+        ) as mock_model,
+        patch("rankify.models.transformer_ranker.AutoTokenizer.from_pretrained") as mock_tok,
+    ):
+        TransformerRanker(
+            method="transformer_ranker", model_name="jinaai/jina-reranker-v1-tiny-en", device="cpu", **kwargs
+        )
+        assert mock_model.call_args.kwargs["trust_remote_code"] is expected
+        assert mock_tok.call_args.kwargs["trust_remote_code"] is expected
+
+
+@pytest.mark.parametrize("kwargs, expected", [({}, True), ({"trust_remote_code": False}, False)])
+def test_llm_layerwise_ranker_builtin_remote_code_model(kwargs, expected):
+    with (
+        patch("rankify.models.llm_layerwise_ranker.AutoTokenizer.from_pretrained") as mock_tok,
+        patch(
+            "rankify.models.llm_layerwise_ranker.AutoModelForCausalLM.from_pretrained",
+            return_value=_fake_model(),
+        ) as mock_model,
+    ):
+        LLMLayerWiseRanker(
+            method="llm_layerwise_ranker",
+            model_name="BAAI/bge-reranker-v2-minicpm-layerwise",
+            device="cpu",
+            **kwargs,
+        )
+        assert mock_tok.call_args.kwargs["trust_remote_code"] is expected
+        assert mock_model.call_args.kwargs["trust_remote_code"] is expected
+
+
+@pytest.mark.parametrize("kwargs, expected", [({}, True), ({"trust_remote_code": False}, False)])
+def test_reasonir_retriever_default_checkpoint(load_retriever_module, kwargs, expected):
+    mod = load_retriever_module("reasonir_retriever")
+    with (
+        patch.object(mod.ReasonIRRetriever, "_load_corpus", return_value=(["1"], ["doc"], [""])),
+        patch.object(mod.ReasonIRRetriever, "_load_or_build_doc_embeddings", return_value=torch.zeros((1, 4))),
+        patch.object(mod, "SentenceTransformer") as mock_st,
+    ):
+        mod.ReasonIRRetriever(corpus_path="dummy.jsonl", device="cpu", **kwargs)
+        assert mock_st.call_args.args[0] == "reasonir/ReasonIR-8B"
+        assert mock_st.call_args.kwargs["trust_remote_code"] is expected
+
+
+@pytest.mark.parametrize("kwargs, expected", [({}, True), ({"trust_remote_code": False}, False)])
+@pytest.mark.parametrize("model_id", ["nomic", "m2"])
+def test_diver_dense_retriever_builtin_models(load_retriever_module, model_id, kwargs, expected):
+    mod = load_retriever_module("diver_dense_retriever")
+    with (
+        patch.object(mod.DiverDenseRetriever, "_load_corpus", return_value=(["1"], ["doc"], [""])),
+        patch.object(mod.DiverDenseRetriever, "_load_or_build_doc_embeddings", return_value=torch.zeros((1, 4))),
+        patch.object(mod, "SentenceTransformer", return_value=_fake_model()) as mock_st,
+        patch.object(mod.AutoTokenizer, "from_pretrained"),
+        patch.object(
+            mod.AutoModelForSequenceClassification, "from_pretrained", return_value=_fake_model()
+        ) as mock_sc,
+    ):
+        # No checkpoint: the built-in default model for this model_id is loaded.
+        mod.DiverDenseRetriever(corpus_path="dummy.jsonl", model_id=model_id, device="cpu", **kwargs)
+        loader = mock_st if model_id == "nomic" else mock_sc
+        assert loader.call_args.kwargs["trust_remote_code"] is expected
+
+
+# --- ColBERT: the flag reaches the model and both tokenizers -----------------
+
+
+def _write_custom_colbert_checkpoint(model_dir: Path) -> None:
+    """A tiny BERT checkpoint whose config.json maps AutoModel to repository code."""
+    from transformers import BertConfig, BertModel, BertTokenizerFast
+
+    model_dir.mkdir()
+    vocab = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "[unused0]", "[unused1]", "hello", "world"]
+    (model_dir / "vocab.txt").write_text("\n".join(vocab) + "\n", encoding="utf-8")
+    BertTokenizerFast(vocab_file=str(model_dir / "vocab.txt")).save_pretrained(model_dir)
+    BertModel(
+        BertConfig(vocab_size=len(vocab), hidden_size=16, num_hidden_layers=1, num_attention_heads=2, intermediate_size=32)
+    ).save_pretrained(model_dir)
+    cfg = json.loads((model_dir / "config.json").read_text(encoding="utf-8"))
+    cfg["auto_map"] = {"AutoModel": "modeling_custom.CustomBertModel"}
+    (model_dir / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+
+
+def test_colbert_checkpoint_passes_trust_remote_code_through(tmp_path):
+    pytest.importorskip("ujson")
+    from transformers import BertModel, BertPreTrainedModel
+
+    from rankify.utils.retrievers.colbert.colbert.infra.config import ColBERTConfig
+    from rankify.utils.retrievers.colbert.colbert.modeling import hf_colbert
+    from rankify.utils.retrievers.colbert.colbert.modeling.checkpoint import Checkpoint
+    from rankify.utils.retrievers.colbert.colbert.modeling.colbert import ColBERT
+
+    model_dir = tmp_path / "custom-colbert"
+    _write_custom_colbert_checkpoint(model_dir)
+    # Stand in for the repository code so nothing from the checkpoint is imported.
+    classes = {
+        "modeling_custom.CustomBertModel": BertModel,
+        "modeling_custom.CustomBertPreTrainedModel": BertPreTrainedModel,
+    }
+    config = ColBERTConfig(checkpoint=str(model_dir))
+    with (
+        patch.object(ColBERT, "try_load_torch_extensions"),
+        patch.object(hf_colbert, "get_class_from_dynamic_module", side_effect=lambda ref, path: classes[ref]) as dyn,
+    ):
+        with pytest.raises(ValueError, match="trust_remote_code=True"):
+            Checkpoint(str(model_dir), colbert_config=config, verbose=0)
+        dyn.assert_not_called()
+
+        ckpt = Checkpoint(str(model_dir), colbert_config=config, verbose=0, trust_remote_code=True)
+    # Model, query tokenizer and document tokenizer each resolved the custom classes.
+    assert dyn.call_count == 6
+    assert isinstance(ckpt.model, BertPreTrainedModel)
+    assert ckpt.query_tokenizer.tok.convert_tokens_to_ids("[unused0]") == 5
+
+
+def test_colbert_refused_remote_code_does_not_fall_back_to_bert(tmp_path):
+    pytest.importorskip("ujson")
+    from rankify.utils.retrievers.colbert.colbert.infra.config import ColBERTConfig
+    from rankify.utils.retrievers.colbert.colbert.modeling import hf_colbert
+    from rankify.utils.retrievers.colbert.colbert.modeling.base_colbert import BaseColBERT
+
+    model_dir = tmp_path / "custom-colbert"
+    _write_custom_colbert_checkpoint(model_dir)
+    # The checkpoint's own metadata cannot opt in on the caller's behalf.
+    (model_dir / "artifact.metadata").write_text(json.dumps({"trust_remote_code": True}), encoding="utf-8")
+
+    with patch.object(hf_colbert, "AutoConfig", wraps=hf_colbert.AutoConfig) as auto_config:
+        with pytest.raises(ValueError, match="trust_remote_code=True"):
+            BaseColBERT(str(model_dir), colbert_config=ColBERTConfig())
+    # Only the checkpoint itself was looked up: no retry with bert-base-uncased.
+    assert [c.args[0] for c in auto_config.from_pretrained.call_args_list] == [str(model_dir)]
+
+
+def test_colbert_searcher_passes_trust_remote_code_to_checkpoint(tmp_path):
+    pytest.importorskip("ujson")
+    from rankify.utils.retrievers.colbert.colbert import searcher as searcher_mod
+    from rankify.utils.retrievers.colbert.colbert.infra.config import ColBERTConfig
+
+    class _Stop(Exception):
+        pass
+
+    with (
+        patch.object(searcher_mod.ColBERTConfig, "load_from_index", return_value=ColBERTConfig(checkpoint="fake/ckpt")),
+        patch.object(searcher_mod.ColBERTConfig, "load_from_checkpoint", return_value=None),
+        patch.object(searcher_mod.Collection, "cast", return_value=MagicMock()),
+        patch.object(searcher_mod, "Checkpoint", side_effect=_Stop) as mock_ckpt,
+    ):
+        for opt_in in (False, True):
+            with pytest.raises(_Stop):
+                searcher_mod.Searcher(index="idx", index_root=str(tmp_path), verbose=0, trust_remote_code=opt_in)
+            assert mock_ckpt.call_args.kwargs["trust_remote_code"] is opt_in
