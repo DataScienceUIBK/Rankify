@@ -273,15 +273,16 @@ class LlamaIndexRetriever:
         else:
             contexts = results[0].contexts[:self.top_k]
         
-        # Convert to LlamaIndex nodes
+        # Convert to LlamaIndex nodes. TextNode only accepts string IDs and
+        # generates a unique one when none is given.
         return [
             NodeWithScore(
                 node=TextNode(
                     text=ctx.text,
-                    id_=ctx.id,
                     metadata={
                         "title": getattr(ctx, 'title', ''),
-                    }
+                    },
+                    **({} if ctx.id in (None, "") else {"id_": str(ctx.id)}),
                 ),
                 score=getattr(ctx, 'score', 1.0 / (i + 1)),
             )
