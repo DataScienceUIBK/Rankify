@@ -120,13 +120,8 @@ class TransformerRanker(BaseRanking):
 
             for batch in batched_inputs:
                 tokenized_inputs = self.tokenize(batch)
-                batch_scores = self.model(**tokenized_inputs).logits.squeeze()
-                batch_scores = batch_scores.detach().cpu().numpy().tolist()
-
-                if isinstance(batch_scores, float):
-                    scores.append(batch_scores)
-                else:
-                    scores.extend(batch_scores)
+                logits = self.model(**tokenized_inputs).logits
+                scores.extend(logits.reshape(len(batch)).tolist())
             for score, context in zip(scores,context_copy):
                 context.score = score
             context_copy.sort(key=lambda x:x.score, reverse=True)
