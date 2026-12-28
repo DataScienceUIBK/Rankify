@@ -7,8 +7,8 @@ from rankify.utils.retrievers.colbert.colbert.parameters import DEVICE
 
 
 class QueryTokenizer():
-    def __init__(self, config: ColBERTConfig, verbose: int = 3):
-        HF_ColBERT = class_factory(config.checkpoint)
+    def __init__(self, config: ColBERTConfig, verbose: int = 3, trust_remote_code: bool = False):
+        HF_ColBERT = class_factory(config.checkpoint, trust_remote_code=trust_remote_code)
         self.tok = HF_ColBERT.raw_tokenizer_from_pretrained(config.checkpoint)
         self.verbose = verbose
 

@@ -56,8 +56,8 @@ def find_class_names(model_type, class_type):
     return None
 
 
-def class_factory(name_or_path):
-    loadedConfig  = AutoConfig.from_pretrained(name_or_path, trust_remote_code=True)
+def class_factory(name_or_path, trust_remote_code: bool = False):
+    loadedConfig = AutoConfig.from_pretrained(name_or_path, trust_remote_code=trust_remote_code)
 
     if getattr(loadedConfig, "auto_map", None) is None:
         model_type = loadedConfig.model_type
@@ -80,6 +80,10 @@ def class_factory(name_or_path):
         else:
             raise ValueError("Could not find correct model class for the model type {model_type} in transformers library")
     else:
+        if not trust_remote_code:
+            raise ValueError(
+                f"Loading custom ColBERT model {name_or_path!r} via auto_map requires trust_remote_code=True."
+            )
         assert "AutoModel" in loadedConfig.auto_map, "The custom model should have AutoModel class in the config.automap"
         model_class = loadedConfig.auto_map["AutoModel"]
         assert model_class.endswith("Model")

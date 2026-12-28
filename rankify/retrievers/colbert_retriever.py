@@ -25,8 +25,10 @@ class ColBERTRetriever(BaseRetriever):
     """
     
     def __init__(self, model: str = "colbert-ir/colbertv2.0", index_type: str = "wiki", 
-                 index_folder: str = None, **kwargs):
+                 index_folder: str = None, trust_remote_code: bool = False, **kwargs):
         super().__init__(**kwargs)
+        # Allow the checkpoint named by the index to run its repository code (off by default).
+        self.trust_remote_code = trust_remote_code
         self.model = model
         self.index_type = index_type
         self.index_folder = index_folder
@@ -154,7 +156,7 @@ class ColBERTRetriever(BaseRetriever):
                 collection=collection_path
             )
             
-            return Searcher(index=index_root, config=config)
+            return Searcher(index=index_root, config=config, trust_remote_code=self.trust_remote_code)
     
     def _ensure_index_and_passages_downloaded(self):
         """Download and extract ColBERT index and passages if needed (prebuilt indices only)."""

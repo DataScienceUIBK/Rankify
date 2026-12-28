@@ -77,6 +77,7 @@ class PRPReranker(BaseRanking):
         max_pairs: int = 100,
         api_endpoint: str = "https://api.openai.com/v1",
         device: Optional[str] = None,
+        trust_remote_code: bool = False,
         **kwargs,
     ):
         self.method = method or "prp"
@@ -86,6 +87,7 @@ class PRPReranker(BaseRanking):
         self.max_pairs = max_pairs
         self.api_endpoint = api_endpoint
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.trust_remote_code = trust_remote_code
 
         self._model = None
         self._tokenizer = None
@@ -108,11 +110,11 @@ class PRPReranker(BaseRanking):
             torch_dtype=torch.float16,
             device_map="auto",
             low_cpu_mem_usage=True,
-            trust_remote_code=True,
+            trust_remote_code=self.trust_remote_code,
         )
         self._model.eval()
         self._tokenizer = AutoTokenizer.from_pretrained(
-            self.model_name, use_fast=True, trust_remote_code=True
+            self.model_name, use_fast=True, trust_remote_code=self.trust_remote_code
         )
         if self._tokenizer.pad_token is None:
             self._tokenizer.pad_token = self._tokenizer.eos_token

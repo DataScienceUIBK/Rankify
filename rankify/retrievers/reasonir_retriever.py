@@ -17,6 +17,7 @@ from torchmetrics.functional.pairwise import pairwise_cosine_similarity
 from pyserini.eval.evaluate_dpr_retrieval import has_answers, SimpleTokenizer
 
 from .base_retriever import BaseRetriever
+from rankify.utils.remote_code import resolve_trust_remote_code
 from rankify.dataset.dataset import Document, Context
 
 def get_scores(
@@ -63,6 +64,7 @@ class ReasonIRRetriever(BaseRetriever):
         text_field: str = "text",
         device: Optional[str] = None,
         normalize: bool = True,
+        trust_remote_code: Optional[bool] = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -88,6 +90,7 @@ class ReasonIRRetriever(BaseRetriever):
         self.text_field = text_field
 
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.trust_remote_code = resolve_trust_remote_code(checkpoint, trust_remote_code)
         self.simple_tokenizer = SimpleTokenizer()
 
         # Load corpus
@@ -95,7 +98,7 @@ class ReasonIRRetriever(BaseRetriever):
 
         self._docid_to_idx = {str(did): i for i, did in enumerate(self.doc_ids)}
 
-        self.model = SentenceTransformer(self.checkpoint, trust_remote_code=True, device=self.device)
+        self.model = SentenceTransformer(self.checkpoint, trust_remote_code=self.trust_remote_code, device=self.device)
         self.tokenizer = None
 
         # Cache / load doc embeddings

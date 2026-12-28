@@ -18,15 +18,19 @@ class BaseColBERT(torch.nn.Module):
     Like HF, evaluation mode is the default.
     """
 
-    def __init__(self, name_or_path, colbert_config=None):
+    def __init__(self, name_or_path, colbert_config=None, trust_remote_code: bool = False):
         super().__init__()
 
         self.colbert_config = ColBERTConfig.from_existing(ColBERTConfig.load_from_checkpoint(name_or_path), colbert_config)
         self.name = self.colbert_config.model_name or name_or_path
 
         try:
-            HF_ColBERT = class_factory(self.name)
-        except:
+            HF_ColBERT = class_factory(self.name, trust_remote_code=trust_remote_code)
+        except Exception as e:
+            # Refused repository code must surface: falling back to BERT would load the
+            # checkpoint into the wrong architecture.
+            if "trust_remote_code" in str(e):
+                raise
             self.name = 'bert-base-uncased' # TODO: Double check that this is appropriate here in all cases
             HF_ColBERT = class_factory(self.name)
 

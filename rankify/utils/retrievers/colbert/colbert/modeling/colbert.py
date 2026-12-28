@@ -17,8 +17,8 @@ class ColBERT(BaseColBERT):
         This class handles the basic encoding and scoring operations in ColBERT. It is used for training.
     """
 
-    def __init__(self, name='bert-base-uncased', colbert_config=None):
-        super().__init__(name, colbert_config)
+    def __init__(self, name='bert-base-uncased', colbert_config=None, trust_remote_code: bool = False):
+        super().__init__(name, colbert_config, trust_remote_code=trust_remote_code)
         self.use_gpu = colbert_config.total_visible_gpus > 0
 
         ColBERT.try_load_torch_extensions(self.use_gpu)
