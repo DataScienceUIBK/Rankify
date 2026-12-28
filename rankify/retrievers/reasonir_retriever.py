@@ -63,6 +63,7 @@ class ReasonIRRetriever(BaseRetriever):
         text_field: str = "text",
         device: Optional[str] = None,
         normalize: bool = True,
+        trust_remote_code: bool = False,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -88,6 +89,7 @@ class ReasonIRRetriever(BaseRetriever):
         self.text_field = text_field
 
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.trust_remote_code = trust_remote_code
         self.simple_tokenizer = SimpleTokenizer()
 
         # Load corpus
@@ -95,7 +97,7 @@ class ReasonIRRetriever(BaseRetriever):
 
         self._docid_to_idx = {str(did): i for i, did in enumerate(self.doc_ids)}
 
-        self.model = SentenceTransformer(self.checkpoint, trust_remote_code=True, device=self.device)
+        self.model = SentenceTransformer(self.checkpoint, trust_remote_code=self.trust_remote_code, device=self.device)
         self.tokenizer = None
 
         # Cache / load doc embeddings

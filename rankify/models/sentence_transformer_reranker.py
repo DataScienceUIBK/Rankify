@@ -78,8 +78,9 @@ class SentenceTransformerReranker(BaseRanking):
         self.device = self._detect_device(kwargs.get("device", "auto"))
         if model_name =="other":
             model_name =  kwargs.get("name", "all-MiniLM-L6-v2")
+        self.trust_remote_code = kwargs.get("trust_remote_code", False)
         self.model = SentenceTransformer(
-            model_name, device=self.device, trust_remote_code=True
+            model_name, device=self.device, trust_remote_code=self.trust_remote_code
         )
         if kwargs.get("use_fp16", True) and "cuda" in self.device:
             self.model.half()

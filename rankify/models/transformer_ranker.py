@@ -72,15 +72,19 @@ class TransformerRanker(BaseRanking):
         device = kwargs.get("device", "cuda")
         self.device = get_device(device)
         self.dtype = get_dtype( kwargs.get("dtype", torch.float32), self.device)
+        self.trust_remote_code = kwargs.get("trust_remote_code", False)
         self.model = AutoModelForSequenceClassification.from_pretrained(
             model_name,
             num_labels=1, 
-            trust_remote_code=True,
+            trust_remote_code=self.trust_remote_code,
             torch_dtype=self.dtype
             ).to(self.device)
         self.model.eval()
 
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            model_name,
+            trust_remote_code=self.trust_remote_code,
+        )
         self.batch_size = kwargs.get("batch_size", 16)
 
     def tokenize(self, inputs: Union[str,List[str], List[Tuple[str, str]]]):

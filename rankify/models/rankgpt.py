@@ -28,6 +28,7 @@ class RankGPT(BaseRanking):
         self.tokenizer = None
         self.use_gpu = True
         self.use_bf16 = True
+        self.trust_remote_code = kwargs.get("trust_remote_code", False)
         
         # Performance tracking
         self.inference_times = []
@@ -68,13 +69,13 @@ class RankGPT(BaseRanking):
                 torch_dtype=torch.float16,  # Force float16
                 device_map="auto",          # Auto GPU placement
                 low_cpu_mem_usage=True,
-                trust_remote_code=True
+                trust_remote_code=self.trust_remote_code,
             )
             
             self.tokenizer = AutoTokenizer.from_pretrained(
                 self.model_name,
                 use_fast=True,              # Fast tokenizer
-                trust_remote_code=True
+                trust_remote_code=self.trust_remote_code,
             )
             
             if self.tokenizer.pad_token is None:

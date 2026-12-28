@@ -63,6 +63,7 @@ class BgeReasonerRetriever(BaseRetriever):
         
         checkpoint: Optional[str] = None, # Override default checkpoint
         device: Optional[str] = None,
+        trust_remote_code: bool = False,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -82,6 +83,7 @@ class BgeReasonerRetriever(BaseRetriever):
 
         self.model_id = model_id
         self.checkpoint = checkpoint
+        self.trust_remote_code = trust_remote_code
 
         self.cache_dir = cache_dir
         self.encode_batch_size = encode_batch_size
@@ -102,7 +104,7 @@ class BgeReasonerRetriever(BaseRetriever):
     def _load_model(self):
         # ReasonEmbed SentenceTransformer models
         if self.model_id == "bge-reasoner-embed":
-            self.model = SentenceTransformer(self.checkpoint or "BAAI/bge-reasoner-embed-qwen3-8b-0923", trust_remote_code=True, device=self.device)
+            self.model = SentenceTransformer(self.checkpoint or "BAAI/bge-reasoner-embed-qwen3-8b-0923", trust_remote_code=self.trust_remote_code, device=self.device)
             self.model = self.model.to(self.device)
         else:
             raise ValueError(f"The model {self.model_id} is not supported")

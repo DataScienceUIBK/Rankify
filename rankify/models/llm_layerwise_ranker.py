@@ -102,10 +102,11 @@ class LLMLayerWiseRanker(BaseRanking):
         self.model_name = model_name
         
         self.dtype = get_dtype( kwargs.get("dtype", torch.float16), self.device)
+        self.trust_remote_code = kwargs.get("trust_remote_code", False)
 
         self.tokenizer = AutoTokenizer.from_pretrained(
             model_name,
-            trust_remote_code=True,
+            trust_remote_code=self.trust_remote_code,
         )
         self.max_sequence_length = max_sequence_length
         self.tokenizer.model_max_length = self.max_sequence_length
@@ -114,7 +115,7 @@ class LLMLayerWiseRanker(BaseRanking):
 
         self.model = AutoModelForCausalLM.from_pretrained(
             model_name,
-            trust_remote_code=True,
+            trust_remote_code=self.trust_remote_code,
             torch_dtype=self.dtype,
         ).to(self.device)
         self.model.eval()

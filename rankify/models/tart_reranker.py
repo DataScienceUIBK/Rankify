@@ -64,6 +64,7 @@ class TARTReranker(BaseRanking):
         batch_size: int = 16,
         device: Optional[str] = None,
         max_length: int = 512,
+        trust_remote_code: bool = False,
         **kwargs,
     ):
         self.method = method or "tart"
@@ -71,6 +72,7 @@ class TARTReranker(BaseRanking):
         self.batch_size = batch_size
         self.max_length = max_length
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.trust_remote_code = trust_remote_code
 
         # Resolve model name alias
         resolved = model_name
@@ -87,10 +89,13 @@ class TARTReranker(BaseRanking):
 
     def _load_model(self) -> None:
         print(f"Loading TART model: {self.model_name}")
-        self.tokenizer = AutoTokenizer.from_pretrained(self.model_name)
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            self.model_name,
+            trust_remote_code=self.trust_remote_code,
+        )
         self.model = AutoModelForSequenceClassification.from_pretrained(
             self.model_name,
-            trust_remote_code=True,
+            trust_remote_code=self.trust_remote_code,
         ).to(self.device)
         self.model.eval()
 
