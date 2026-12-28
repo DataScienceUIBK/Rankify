@@ -125,3 +125,19 @@ def test_interleave_keeps_distinct_contexts_without_ids_or_text():
         RetrievalResult("dense", [first], []),
     ]
     assert HybridRetriever()._interleave_fusion(rankings) == [first, second]
+
+
+def test_weighted_fusion_keeps_hits_with_constant_scores():
+    # A retriever whose hits all share one score (for example a single BM25 hit)
+    # has no spread to normalise, but its hit must still count as relevant.
+    rankings = [
+        RetrievalResult("sparse", [Context(id="a", text="a")], [12.0]),
+        RetrievalResult("dense", [Context(id="b", text="b"), Context(id="c", text="c")], [0.9, 0.5]),
+    ]
+    fused = HybridRetriever(fusion="weighted", weights=[0.5, 0.5])._weighted_fusion(rankings)
+    scores = {ctx.id: ctx.score for ctx in fused}
+
+    assert scores["a"] == pytest.approx(0.5)
+    assert scores["b"] == pytest.approx(0.5)
+    assert scores["c"] == pytest.approx(0.0)
+    assert [ctx.id for ctx in fused][-1] == "c"
