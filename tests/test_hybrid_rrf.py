@@ -37,6 +37,27 @@ def test_default_rrf_preserves_unweighted_scores():
     assert fused[1].score == pytest.approx(fused[0].score)
 
 
+def test_rrf_counts_only_the_first_rank_per_retriever():
+    rankings = [result("sparse", "a", "b", "b", "c", "d"), result("dense", "d")]
+    fused = HybridRetriever()._rrf_fusion(rankings)
+
+    assert [ctx.id for ctx in fused] == ["d", "a", "b", "c"]
+    assert [ctx.score for ctx in fused] == pytest.approx(
+        [1 / 65 + 1 / 61, 1 / 61, 1 / 62, 1 / 64]
+    )
+
+
+def test_rrf_repeated_idless_text_keeps_the_first_hit():
+    first = Context(text="shared", title="first")
+    repeat = Context(text="shared", title="later")
+    rankings = [RetrievalResult("sparse", [first, repeat], []), result("dense", "b")]
+    fused = HybridRetriever(weights=[1, 2])._rrf_fusion(rankings)
+
+    assert [ctx.text for ctx in fused] == ["b", "shared"]
+    assert fused[1].title == "first"
+    assert fused[1].score == pytest.approx((2 / 3) / 61)
+
+
 def test_explicit_rrf_weights_change_conflicting_rankings():
     rankings = [result("sparse", "a", "b"), result("dense", "b", "a")]
     sparse_first = HybridRetriever(weights=[0.8, 0.2])._rrf_fusion(rankings)
