@@ -144,7 +144,14 @@ class ReasonIRRetriever(BaseRetriever):
             "reasonir",
         )
         os.makedirs(folder, exist_ok=True)
-        return os.path.join(folder, f"0-{embedding_fingerprint(self.doc_texts)}.npy")
+        fingerprint = embedding_fingerprint(
+            self.doc_texts,
+            checkpoint=self.checkpoint,
+            instruction=self.doc_instruction,
+            task=self.task,
+            max_length=self.doc_max_length,
+        )
+        return os.path.join(folder, f"0-{fingerprint}.npy")
 
     @torch.no_grad()
     def _encode(self, texts: List[str], instruction: str, max_length: int):

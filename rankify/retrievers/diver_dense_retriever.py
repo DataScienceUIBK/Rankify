@@ -256,7 +256,13 @@ class DiverDenseRetriever(BaseRetriever):
         corpus_id = self._corpus_id()
         folder = os.path.join(self.cache_dir, "doc_emb", corpus_id, self.model_id, self.task, f"long_{self.long_context}_{batch_size}")
         os.makedirs(folder, exist_ok=True)
-        return os.path.join(folder, f"0-{embedding_fingerprint(self.doc_texts)}.npy")
+        fingerprint = embedding_fingerprint(
+            self.doc_texts,
+            checkpoint=self.checkpoint,
+            instruction=self.instruction_document,
+            max_length=self.doc_max_length,
+        )
+        return os.path.join(folder, f"0-{fingerprint}.npy")
 
     def _encode_hf_auto_model(self, texts, max_length, instruction=None):
         # For sf, qwen, e5, rader

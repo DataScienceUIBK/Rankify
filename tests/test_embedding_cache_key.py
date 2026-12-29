@@ -123,6 +123,9 @@ def make_retriever(tmp_path, monkeypatch):
         if module_name == "api_embedding_retriever":
             monkeypatch.setattr(module, "OPENAI_AVAILABLE", True)
             monkeypatch.setattr(module, "_openai_module", types.SimpleNamespace(OpenAI=_OpenAIClient), raising=False)
+        if module_name == "diver_dense_retriever":
+            monkeypatch.setattr(module, "GRITLM_AVAILABLE", True)
+            monkeypatch.setattr(module, "GritLM", _Encoder, raising=False)
         return getattr(module, class_name)(corpus_path=corpus_path, cache_dir="cache", n_docs=1, **kwargs)
 
     yield make
@@ -181,3 +184,25 @@ def test_unchanged_corpus_still_uses_the_cache(make_retriever, module_name, clas
 
     assert _Encoder.calls == [2]
     assert _top_id(again, "tokyo") == "c1"
+
+
+@pytest.mark.parametrize(
+    "module_name, class_name, kwargs, change",
+    [
+        ("reasonir_retriever", "ReasonIRRetriever", {}, {"checkpoint": "my/model"}),
+        ("reasonir_retriever", "ReasonIRRetriever", {}, {"doc_instruction": "Passage: "}),
+        ("reasonir_retriever", "ReasonIRRetriever", {"doc_instruction": "{task}: "}, {"task": "qa"}),
+        ("reasonir_retriever", "ReasonIRRetriever", {}, {"doc_max_length": 64}),
+        ("bge_reasoner_retriever", "BgeReasonerRetriever", {}, {"checkpoint": "my/model"}),
+        ("reasonembed_retriever", "ReasonEmbedRetriever", {"model_id": "qwen3-4b"}, {"checkpoint": "my/model"}),
+        ("diver_dense_retriever", "DiverDenseRetriever", {"model_id": "grit"}, {"checkpoint": "my/model"}),
+        ("diver_dense_retriever", "DiverDenseRetriever", {"model_id": "grit"}, {"instruction_document": "Passage: "}),
+        ("diver_dense_retriever", "DiverDenseRetriever", {"model_id": "grit"}, {"doc_max_length": 64}),
+    ],
+)
+def test_changed_document_encoding_is_embedded_again(make_retriever, module_name, class_name, kwargs, change):
+    path = _write("data/corpus.jsonl", CITIES)
+    make_retriever(module_name, class_name, path, device="cpu", **kwargs)
+    make_retriever(module_name, class_name, path, device="cpu", **{**kwargs, **change})
+
+    assert _Encoder.calls == [2, 2]
