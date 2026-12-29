@@ -5,8 +5,6 @@ from tqdm import tqdm
 from typing import List, Dict, Union
 import pickle
 import glob
-import tarfile
-import zipfile
 from urllib.parse import urlparse
 
 from rankify.utils.retrievers.contriever.index import Indexer
@@ -124,28 +122,8 @@ class ContrieverRetriever(BaseRetriever):
         
         # Handle embeddings download and extraction
         embeddings_url = config.get("url")
-        if embeddings_url and not os.path.exists(self.index_path):
-            os.makedirs(self.index_path, exist_ok=True)
-            
-            archive_name = self._clean_filename(embeddings_url)
-            archive_path = os.path.join(self.index_path, archive_name)
-            
-            print(f"Downloading embeddings for '{self.index_type}'...")
-            download_file(embeddings_url, archive_path)
-            
-            # Extract based on file type
-            if archive_name.endswith(".tar"):
-                print(f"Extracting TAR archive for '{self.index_type}'...")
-                with tarfile.open(archive_path, "r") as tar:
-                    tar.extractall(path=self.index_path)
-            elif archive_name.endswith(".zip"):
-                print(f"Extracting ZIP archive for '{self.index_type}'...")
-                with zipfile.ZipFile(archive_path, "r") as zip_ref:
-                    zip_ref.extractall(self.index_path)
-            else:
-                raise ValueError(f"Unsupported archive format: {archive_name}")
-            
-            os.remove(archive_path)  # Clean up
+        if embeddings_url:
+            self.index_manager.ensure_unpacked(embeddings_url, self.index_path)
         
         # Handle passages download
         passages_url = config.get("passages_url")
