@@ -74,6 +74,7 @@ class RankT5(BaseRanking):
         self.mode = method.lower()
         if self.mode not in ['monot5', 'rankt5']:
             raise ValueError("Mode must be either 'monot5' or 'rankt5'")
+        self.device = kwargs.get("device") or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model, self.tokenizer = self.load_model_and_tokenizer()
         self.max_input_length = 512  # Default maximum input length
         self.batch_size = 10         # Default batch size for inference
@@ -86,7 +87,7 @@ class RankT5(BaseRanking):
             Tuple[T5ForConditionalGeneration, T5Tokenizer]: The loaded model and tokenizer.
         """
         print("Loading T5 model and tokenizer...")
-        model = T5ForConditionalGeneration.from_pretrained(self.model_name).to('cuda')
+        model = T5ForConditionalGeneration.from_pretrained(self.model_name).to(self.device)
         model.eval()
         tokenizer = T5Tokenizer.from_pretrained(self.model_name)
         print("Model and tokenizer loaded successfully.")
@@ -142,7 +143,7 @@ class RankT5(BaseRanking):
                     padding='max_length', 
                     max_length=self.max_input_length, 
                     truncation=True
-                ).to('cuda')
+                ).to(self.device)
 
                 outputs = self.run_inference(input_tensors)
                 del input_tensors
