@@ -24,6 +24,7 @@ from pyserini.eval.evaluate_dpr_retrieval import has_answers, SimpleTokenizer
 from .base_retriever import BaseRetriever
 from rankify.utils.remote_code import resolve_trust_remote_code
 from rankify.dataset.dataset import Document, Context
+from rankify.utils.embedding_cache import embedding_fingerprint
 
 # Optional imports for specific models
 try:
@@ -250,12 +251,12 @@ class DiverDenseRetriever(BaseRetriever):
         return os.path.basename(os.path.dirname(self.corpus_path))
 
     def _cache_file(self):
-        # match Diver folder naming so you can reuse caches
+        # match Diver folder naming
         batch_size = self.encode_batch_size
         corpus_id = self._corpus_id()
         folder = os.path.join(self.cache_dir, "doc_emb", corpus_id, self.model_id, self.task, f"long_{self.long_context}_{batch_size}")
         os.makedirs(folder, exist_ok=True)
-        return os.path.join(folder, "0.npy")
+        return os.path.join(folder, f"0-{embedding_fingerprint(self.doc_texts)}.npy")
 
     def _encode_hf_auto_model(self, texts, max_length, instruction=None):
         # For sf, qwen, e5, rader
