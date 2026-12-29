@@ -1,15 +1,21 @@
 """A download that breaks off must not be taken for the finished file on the next run."""
 
 import http.server
+import importlib.util
+import sys
 import threading
+import types
 from pathlib import Path
+from unittest import mock
 
 import pytest
 import requests
+import torch  # noqa: F401 - avoid reloading torch inside mock.patch.dict
 
 from rankify.dataset.dataset import Dataset
 from rankify.utils.dataset import download as dataset_download
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
 ROWS = 500
 PASSAGES = "id\ttext\ttitle\n" + "".join(f"{i}\tpassage {i}\ttitle {i}\n" for i in range(1, ROWS + 1))
 
@@ -57,6 +63,47 @@ def server(monkeypatch):
     server.close()
 
 
+def _retriever_module(name):
+    """Load one retriever module without pyserini, h5py and the ColBERT package."""
+
+    class Stub(types.ModuleType):
+        def __getattr__(self, attribute):
+            if attribute.startswith("__"):
+                raise AttributeError(attribute)
+            return type(attribute, (), {})
+
+    package = types.ModuleType("rankify.retrievers")
+    package.__path__ = [str(REPO_ROOT / "rankify" / "retrievers")]
+    stubs = {"rankify.retrievers": package}
+    for stub in (
+        "h5py",
+        "pyserini",
+        "pyserini.eval",
+        "pyserini.eval.evaluate_dpr_retrieval",
+        "pyserini.search",
+        "pyserini.search.faiss",
+        "rankify.utils.retrievers.colbert",
+        "rankify.utils.retrievers.colbert.colbert",
+        "rankify.utils.retrievers.colbert.colbert.infra",
+    ):
+        stubs[stub] = Stub(stub)
+    full_name = f"rankify.retrievers.{name}"
+    with mock.patch.dict(sys.modules, stubs):
+        spec = importlib.util.spec_from_file_location(
+            full_name, REPO_ROOT / "rankify" / "retrievers" / f"{name}.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[full_name] = module
+        spec.loader.exec_module(module)
+        return module
+
+
+def _index_manager(cache_dir, configs):
+    manager = _retriever_module("index_manager").IndexManager(cache_dir=str(cache_dir))
+    manager.index_configs = configs
+    return manager
+
+
 broken = pytest.mark.parametrize("failure", ["cut", "error"])
 
 
@@ -95,3 +142,35 @@ def test_dataset_file(server, tmp_path, monkeypatch, failure):
         download("bm25", "nq-dev", force_download=True)
     assert path.read_text() == PASSAGES
     assert [p.name for p in path.parent.iterdir()] == ["nq.tsv"]
+
+
+@pytest.mark.parametrize("name, cls", [
+    ("bge_retriever", "BGERetriever"),
+    ("colbert_retriever", "ColBERTRetriever"),
+    ("contriever_retriever", "ContrieverRetriever"),
+    ("dense_retriever", "DenseRetriever"),
+])
+@broken
+def test_passages_of_a_retriever(server, tmp_path, name, cls, failure):
+    module = _retriever_module(name)
+    retriever = getattr(module, cls).__new__(getattr(module, cls))
+    method = name.split("_")[0]
+    config = {"passages_url": server.url + "/passages.tsv", "urls": [], "url": None}
+    retriever.index_manager = _index_manager(tmp_path, {method: {"wiki": config}})
+    retriever.index_type = "wiki"
+    retriever.index_folder = None
+    retriever.is_custom_index = False
+    retriever.index_path = str(tmp_path / "index")
+    if name == "dense_retriever":
+        retriever.MSMARCO_CORPUS_URL = server.url + "/passages.tsv"
+        run, target = retriever._load_msmarco_corpus, "msmarco-passage-corpus.tsv"
+    else:
+        run, target = retriever._ensure_index_and_passages_downloaded, "passages.tsv"
+
+    server.mode = failure
+    with pytest.raises(requests.RequestException):
+        run()
+    server.mode = "ok"
+    run()
+
+    assert (tmp_path / target).read_text() == PASSAGES
