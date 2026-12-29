@@ -37,7 +37,7 @@ class SpladeReranker(BaseRanking):
         device (str): The device (CPU/GPU) used for inference.
         query_max_length (int): The maximum token length for **queries**.
         document_max_length (int): The maximum token length for **documents**.
-        batch_size (int): The batch size for document encoding.
+        batch_size (int): The batch size for document encoding and scoring.
         model (AutoModelForMaskedLM): The **Masked Language Model (MLM)** used for sparse representation.
         tokenizer (AutoTokenizer): The tokenizer for encoding query and document texts.
 
@@ -82,7 +82,7 @@ class SpladeReranker(BaseRanking):
             **kwargs: Additional parameters:
                 - device (str, optional): Computation device (`"auto"`, `"cuda"`, `"cpu"`). Default is `"auto"`.
                 - use_fp16 (bool, optional): Whether to use **FP16** inference. Default is `True`.
-                - batch_size (int, optional): Batch size for document encoding. Default is `16`.
+                - batch_size (int, optional): Batch size for document encoding and scoring. Default is `16`.
                 - query_max_length (int, optional): Maximum token length for **queries**. Default is `512`.
                 - document_max_length (int, optional): Maximum token length for **documents**. Default is `512`.
         """
@@ -185,20 +185,17 @@ class SpladeReranker(BaseRanking):
         # Compute query embedding
         query_emb = self._compute_vector([query], max_length=self.query_max_length)[0]
 
-        # Compute document embeddings
-        doc_embs = []
+        # Release vocabulary-sized vectors before encoding the next batch.
+        scores = []
         for i in range(0, len(documents), self.batch_size):
-            doc_embs.append(
-                self._compute_vector(
-                    documents[i : i + self.batch_size],
-                    max_length=self.document_max_length,
-                )
+            doc_embs = self._compute_vector(
+                documents[i : i + self.batch_size],
+                max_length=self.document_max_length,
             )
-        doc_embs = torch.cat(doc_embs, dim=0)
+            scores.append(torch.matmul(query_emb.unsqueeze(0), doc_embs.t()).squeeze(0))
+            del doc_embs
 
-        # Compute similarity scores
-        scores = torch.matmul(query_emb.unsqueeze(0), doc_embs.t()).squeeze(0)
-        return scores.tolist()
+        return torch.cat(scores).tolist()
 
     @staticmethod
     def _detect_device(device: str) -> str:
