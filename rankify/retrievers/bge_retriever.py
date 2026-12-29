@@ -321,10 +321,12 @@ class BGERetriever(BaseRetriever):
         if idx < 0 or idx >= len(self.doc_ids):
             return None
         doc_id = self.doc_ids[idx]
-        doc_data = self.doc_texts.get(str(doc_id), {
-            "text": "Text not found", 
-            "title": "No Title"
-        })
+        # passages.tsv of a custom index stores ids without their "doc" prefix
+        doc_data = (
+            self.doc_texts.get(str(doc_id))
+            or self.doc_texts.get(str(doc_id).replace("doc", ""))
+            or {"text": "Text not found", "title": "No Title"}
+        )
         
         return Context(
             id=doc_id,

@@ -97,6 +97,8 @@ PEOPLE = [
 @pytest.mark.parametrize(
     "ids",
     [
+        ["doc1", "doc2", "doc3"],  # the ids of the custom dataset tutorial
+        ["doc_a_1", "doc_a_2", "doc_a_3"],
         ["1", "2", "3"],
         [1, 2, 3],
         ["einstein", "newton", "curie"],
