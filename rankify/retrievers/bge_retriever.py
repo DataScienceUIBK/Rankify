@@ -241,13 +241,15 @@ class BGERetriever(BaseRetriever):
         
         doc_texts = {}
         with open(self.passage_path, "r", encoding="utf-8") as f:
-            next(f)  # Skip header
-            for line in f:
+            for row, line in enumerate(f):
                 try:
-                    doc_id, passage, title = line.strip().split("\t")
-                    doc_texts[doc_id] = {"text": passage, "title": title}
+                    # Strip only the line ending: an empty title is still a column
+                    doc_id, passage, title = line.rstrip("\r\n").split("\t")
                 except ValueError:
                     continue  # Skip malformed lines
+                if row == 0 and doc_id == "id":
+                    continue  # Only some passage files start with a header
+                doc_texts[doc_id] = {"text": passage, "title": title}
         
         print(f"Loaded {len(doc_texts)} passages.")
         return doc_texts
