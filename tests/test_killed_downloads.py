@@ -2,8 +2,11 @@
 
 import http.server
 import importlib.util
+import io
+import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -11,7 +14,17 @@ from pathlib import Path
 import pytest
 
 SOURCE = Path(__file__).resolve().parents[1] / "rankify" / "utils" / "file_download.py"
-CONTENT = b"0123456789" * 5000
+
+
+def _write_buffer_size():
+    """Python buffers file writes by the block size of the file system (4 MiB on GPFS)."""
+    with tempfile.TemporaryFile() as probe:
+        block_size = getattr(os.fstat(probe.fileno()), "st_blksize", 0)  # Not on Windows
+    return max(block_size, io.DEFAULT_BUFFER_SIZE)
+
+
+# More than one write buffer, so part of the file is on disk while the download hangs
+CONTENT = b"0123456789" * (2 * _write_buffer_size() // 10 + 1)
 
 
 def _load(path):
