@@ -138,6 +138,13 @@ class InContextRALMRAG(BaseRAGMethod):
         Returns:
             List[str]: A list of generated answers.
         """
+        max_prompt_length = self.max_length - self.max_tokens_to_generate
+        if max_prompt_length <= 0:
+            raise ValueError(
+                f"max_tokens_to_generate ({self.max_tokens_to_generate}) must be smaller "
+                f"than max_length ({self.max_length})."
+            )
+
         eval_dataset = self._prepare_dataloader(documents)
 
         results = []
@@ -149,13 +156,15 @@ class InContextRALMRAG(BaseRAGMethod):
                 custom_prompt=custom_prompt
             )
 
-            tokenized_input = self.tokenizer(prompt, return_tensors="pt", padding=True, truncation=True)
+            # Disable tokenizer right-truncation so the trailing slice below keeps
+            # the end of the prompt (e.g. "Answer:" and any suffix question).
+            tokenized_input = self.tokenizer(prompt, return_tensors="pt", padding=True, truncation=False)
             input_ids = tokenized_input.input_ids.to(self.device)
             attention_mask = tokenized_input.attention_mask.to(self.device)  # Extract attention mask
 
-            if input_ids.shape[-1] > self.max_length - self.max_tokens_to_generate:
-                input_ids = input_ids[..., -(self.max_length - self.max_tokens_to_generate):]
-                attention_mask = attention_mask[..., -(self.max_length - self.max_tokens_to_generate):]
+            if input_ids.shape[-1] > max_prompt_length:
+                input_ids = input_ids[..., -max_prompt_length:]
+                attention_mask = attention_mask[..., -max_prompt_length:]
 
             prompt_length = input_ids.shape[-1]
             with torch.no_grad():
