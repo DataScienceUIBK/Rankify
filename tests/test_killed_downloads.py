@@ -62,8 +62,10 @@ def server(monkeypatch):
 @pytest.fixture
 def unfinished(server, tmp_path):
     """Another process that has downloaded a part of `passages.tsv`, and that part."""
+    # tqdm starts a helper process, which shares the lock on the part until it is running.
+    # Started before the download, it cannot outlive a kill with that lock.
     code = (
-        "import runpy, sys; "
+        "import runpy, sys, tqdm; tqdm.tqdm.get_lock(); "
         "runpy.run_path(sys.argv[1])['download_file'](sys.argv[2], sys.argv[3])"
     )
     target = tmp_path / "passages.tsv"
