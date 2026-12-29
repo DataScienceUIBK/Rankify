@@ -128,6 +128,73 @@ class InContextRALMRAG(BaseRAGMethod):
 
         return examples
 
+    def _tokenize_prompt(self, question: str, context_strs: List[str], custom_prompt):
+        prompt = self.base_rag_model.prompt_generator.generate_user_prompt(
+            question=question,
+            contexts=context_strs,
+            custom_prompt=custom_prompt,
+        )
+        # Disable tokenizer right-truncation so fitting drops or shortens
+        # contexts instead of cutting off the prompt's tail.
+        return self.tokenizer(prompt, return_tensors="pt", padding=True, truncation=False)
+
+    def _shorten_text_to_fit(self, text: str, tokenize_with_text, max_prompt_length: int):
+        if hasattr(self.tokenizer, "encode") and hasattr(self.tokenizer, "decode"):
+            token_ids = self.tokenizer.encode(text, add_special_tokens=False)
+            hi = len(token_ids)
+
+            def render(k: int) -> str:
+                return self.tokenizer.decode(token_ids[:k], skip_special_tokens=True)
+        else:
+            words = text.split()
+            hi = len(words)
+
+            def render(k: int) -> str:
+                return " ".join(words[:k])
+
+        lo = 0
+        best = None
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            tokenized = tokenize_with_text(render(mid))
+            if tokenized.input_ids.shape[-1] <= max_prompt_length:
+                best = tokenized
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        return best
+
+    def _fit_prompt_tokens(self, question: str, ctxs: list[dict], custom_prompt, max_prompt_length: int):
+        selected = ctxs[:self.num_docs]
+        context_strs = [f"{ctx['title']}\n\n{ctx['text']}" for ctx in selected]
+
+        tokenized = self._tokenize_prompt(question, context_strs, custom_prompt)
+        if tokenized.input_ids.shape[-1] <= max_prompt_length or not context_strs:
+            return tokenized
+
+        # Drop the lowest-ranked contexts first so instructions, question,
+        # top-ranked passages, and trailing cue ("Answer:") stay intact.
+        for keep in range(len(context_strs) - 1, 0, -1):
+            tokenized = self._tokenize_prompt(question, context_strs[:keep], custom_prompt)
+            if tokenized.input_ids.shape[-1] <= max_prompt_length:
+                return tokenized
+
+        # A single context still overflows; shorten only its text while keeping the title.
+        title = selected[0]["title"]
+        text = selected[0]["text"]
+        tokenized_title_only = self._tokenize_prompt(question, [f"{title}\n\n"], custom_prompt)
+        if tokenized_title_only.input_ids.shape[-1] <= max_prompt_length:
+            fitted = self._shorten_text_to_fit(
+                text,
+                lambda short_text: self._tokenize_prompt(
+                    question, [f"{title}\n\n{short_text}"], custom_prompt
+                ),
+                max_prompt_length,
+            )
+            return fitted if fitted is not None else tokenized_title_only
+
+        return self._tokenize_prompt(question, [], custom_prompt)
+
     def answer_questions(self, documents: List[Document], custom_prompt=None) -> List[str]:
         """
         Generates answers for **a list of documents** using RALM.
@@ -149,16 +216,12 @@ class InContextRALMRAG(BaseRAGMethod):
 
         results = []
         for example in tqdm(eval_dataset, desc="Answering questions", unit="q"):
-            context_strs = [f"{ctx['title']}\n\n{ctx['text']}" for ctx in example["ctxs"][:self.num_docs]]
-            prompt = self.base_rag_model.prompt_generator.generate_user_prompt(
+            tokenized_input = self._fit_prompt_tokens(
                 question=example["question"],
-                contexts=context_strs,
-                custom_prompt=custom_prompt
+                ctxs=example["ctxs"],
+                custom_prompt=custom_prompt,
+                max_prompt_length=max_prompt_length,
             )
-
-            # Disable tokenizer right-truncation so the trailing slice below keeps
-            # the end of the prompt (e.g. "Answer:" and any suffix question).
-            tokenized_input = self.tokenizer(prompt, return_tensors="pt", padding=True, truncation=False)
             input_ids = tokenized_input.input_ids.to(self.device)
             attention_mask = tokenized_input.attention_mask.to(self.device)  # Extract attention mask
 

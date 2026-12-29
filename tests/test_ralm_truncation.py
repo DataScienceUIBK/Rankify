@@ -1,4 +1,4 @@
-"""Offline regression tests for InContextRALMRAG prompt left-truncation."""
+"""Offline regression tests for InContextRALMRAG prompt fitting."""
 
 import importlib.util
 import sys
@@ -106,6 +106,34 @@ class _RightTruncatingTokenizer:
         return " ".join(self._id_to_tok.get(int(tid), "") for tid in id_tensor)
 
 
+class _EncodeDecodeTokenizer(_RightTruncatingTokenizer):
+    """Also exposes encode()/decode() at single-character granularity."""
+
+    def _split_tokens(self, text):
+        tokens = []
+        for word in text.split():
+            if len(word) > 12:
+                tokens.extend(word[i : i + 4] for i in range(0, len(word), 4))
+            else:
+                tokens.append(word)
+        return tokens
+
+    def __call__(self, text, return_tensors="pt", padding=True, truncation=True):
+        self.truncation_flags.append(truncation)
+        tokens = self._split_tokens(text)
+        if truncation and len(tokens) > self.model_max_length:
+            tokens = tokens[: self.model_max_length]
+        ids = [self._encode_tok(tok) for tok in tokens]
+        mask = [1] * len(ids)
+        return _Batch(
+            input_ids=torch.tensor([ids], dtype=torch.long),
+            attention_mask=torch.tensor([mask], dtype=torch.long),
+        )
+
+    def encode(self, text, add_special_tokens=False):
+        return [self._encode_tok(tok) for tok in self._split_tokens(text)]
+
+
 class _RecordingModel:
     config = types.SimpleNamespace(is_encoder_decoder=False)
 
@@ -121,41 +149,97 @@ class _RecordingModel:
         return torch.cat([input_ids, new_tok], dim=-1)
 
 
-def _make_ralm(ralm_cls, prompt_cls, tokenizer, model, max_length, max_new_tokens):
+def _make_ralm(ralm_cls, prompt_cls, tokenizer, model, max_length, max_new_tokens, num_docs=1):
     ralm = ralm_cls.__new__(ralm_cls)
     ralm.base_rag_model = types.SimpleNamespace(prompt_generator=prompt_cls("in-context-ralm", "fake"))
     ralm.tokenizer = tokenizer
     ralm.model = model
     ralm.device = "cpu"
-    ralm.num_docs = 1
+    ralm.num_docs = num_docs
     ralm.max_length = max_length
     ralm.max_tokens_to_generate = max_new_tokens
     return ralm
 
 
-def test_default_long_prompt_keeps_trailing_answer_cue(ralm_modules):
+def test_default_prompt_drops_lowest_ranked_contexts_keeping_question_and_answer(ralm_modules):
     ralm_cls, prompt_cls = ralm_modules
-    tokenizer = _RightTruncatingTokenizer(model_max_length=40)
+    tokenizer = _RightTruncatingTokenizer(model_max_length=55)
     tokenizer._tok_to_id["Paris"] = 999
     tokenizer._id_to_tok[999] = "Paris"
     model = _RecordingModel(generated_token_id=999)
-    ralm = _make_ralm(ralm_cls, prompt_cls, tokenizer, model, max_length=40, max_new_tokens=5)
+    ralm = _make_ralm(ralm_cls, prompt_cls, tokenizer, model, max_length=55, max_new_tokens=5, num_docs=3)
 
     doc = Document(
-        question=Question("What is the capital of France?"),
+        question=Question("Capital?"),
         answers=Answer(["Paris"]),
-        contexts=[Context(id="0", title="France", text=" ".join(f"ctx{i}" for i in range(45)))],
+        contexts=[
+            Context(id="0", title="TopDoc", text=" ".join(f"top{i}" for i in range(6))),
+            Context(id="1", title="MidDoc", text=" ".join(f"mid{i}" for i in range(6))),
+            Context(id="2", title="LowDoc", text=" ".join(f"low{i}" for i in range(20))),
+        ],
     )
 
     answers = ralm.answer_questions([doc])
 
     assert answers == ["Paris"]
-    assert tokenizer.truncation_flags == [False]
-    assert model.seen_input_ids.shape[-1] == 35
-    assert model.seen_attention_mask.shape[-1] == 35
-    kept_tokens = tokenizer.decode_ids(model.seen_input_ids[0])
-    assert kept_tokens[-1] == "Answer:"
-    assert kept_tokens[-2] == "ctx44"
+    assert all(flag is False for flag in tokenizer.truncation_flags)
+    assert model.seen_input_ids.shape[-1] <= 50
+    assert model.seen_attention_mask.shape[-1] == model.seen_input_ids.shape[-1]
+    kept = " ".join(tokenizer.decode_ids(model.seen_input_ids[0]))
+    assert "Question: Capital?" in kept
+    assert "TopDoc" in kept and "top5" in kept
+    assert "LowDoc" not in kept
+    assert kept.endswith("Answer:")
+
+
+def test_single_long_context_shortens_only_text_and_keeps_title_question_and_answer(ralm_modules):
+    ralm_cls, prompt_cls = ralm_modules
+    tokenizer = _RightTruncatingTokenizer(model_max_length=55)
+    tokenizer._tok_to_id["Paris"] = 999
+    tokenizer._id_to_tok[999] = "Paris"
+    model = _RecordingModel(generated_token_id=999)
+    ralm = _make_ralm(ralm_cls, prompt_cls, tokenizer, model, max_length=55, max_new_tokens=5, num_docs=1)
+
+    doc = Document(
+        question=Question("Capital?"),
+        answers=Answer(["Paris"]),
+        contexts=[Context(id="0", title="France", text=" ".join(f"ctx{i}" for i in range(40)))],
+    )
+
+    answers = ralm.answer_questions([doc])
+
+    assert answers == ["Paris"]
+    assert model.seen_input_ids.shape[-1] == 50
+    kept = " ".join(tokenizer.decode_ids(model.seen_input_ids[0]))
+    assert "Question: Capital?" in kept
+    assert "France" in kept
+    assert "ctx0" in kept
+    assert "ctx39" not in kept
+    assert kept.endswith("Answer:")
+
+
+def test_single_long_context_uses_encode_decode_when_available(ralm_modules):
+    ralm_cls, prompt_cls = ralm_modules
+    tokenizer = _EncodeDecodeTokenizer(model_max_length=55)
+    tokenizer._tok_to_id["Paris"] = 999
+    tokenizer._id_to_tok[999] = "Paris"
+    model = _RecordingModel(generated_token_id=999)
+    ralm = _make_ralm(ralm_cls, prompt_cls, tokenizer, model, max_length=55, max_new_tokens=5, num_docs=1)
+
+    doc = Document(
+        question=Question("Capital?"),
+        answers=Answer(["Paris"]),
+        contexts=[Context(id="0", title="France", text="a" * 200)],
+    )
+
+    answers = ralm.answer_questions([doc])
+
+    assert answers == ["Paris"]
+    assert model.seen_input_ids.shape[-1] == 50
+    kept = tokenizer.decode_ids(model.seen_input_ids[0])
+    assert "France" in kept
+    assert "aaaa" in kept
+    assert kept[-1] == "Answer:"
 
 
 def test_suffix_question_custom_prompt_preserves_question_and_answer(ralm_modules):
@@ -164,12 +248,15 @@ def test_suffix_question_custom_prompt_preserves_question_and_answer(ralm_module
     tokenizer._tok_to_id["Paris"] = 999
     tokenizer._id_to_tok[999] = "Paris"
     model = _RecordingModel(generated_token_id=999)
-    ralm = _make_ralm(ralm_cls, prompt_cls, tokenizer, model, max_length=25, max_new_tokens=5)
+    ralm = _make_ralm(ralm_cls, prompt_cls, tokenizer, model, max_length=25, max_new_tokens=5, num_docs=2)
 
     doc = Document(
         question=Question("Capital?"),
         answers=Answer(["Paris"]),
-        contexts=[Context(id="0", title="T", text=" ".join(f"ctx{i}" for i in range(40)))],
+        contexts=[
+            Context(id="0", title="T0", text=" ".join(f"ctx{i}" for i in range(40))),
+            Context(id="1", title="T1", text="low0 low1 low2"),
+        ],
     )
     answers = ralm.answer_questions(
         [doc],
@@ -178,8 +265,33 @@ def test_suffix_question_custom_prompt_preserves_question_and_answer(ralm_module
 
     assert answers == ["Paris"]
     kept_tokens = tokenizer.decode_ids(model.seen_input_ids[0])
-    assert len(kept_tokens) == 20
+    assert len(kept_tokens) <= 20
+    assert "T0" in kept_tokens and "ctx0" in kept_tokens
+    assert "T1" not in kept_tokens
     assert kept_tokens[-3:] == ["Question:", "Capital?", "Answer:"]
+
+
+def test_drops_context_when_title_alone_exceeds_budget(ralm_modules):
+    ralm_cls, prompt_cls = ralm_modules
+    tokenizer = _RightTruncatingTokenizer(model_max_length=55)
+    tokenizer._tok_to_id["Paris"] = 999
+    tokenizer._id_to_tok[999] = "Paris"
+    model = _RecordingModel(generated_token_id=999)
+    ralm = _make_ralm(ralm_cls, prompt_cls, tokenizer, model, max_length=55, max_new_tokens=5, num_docs=1)
+
+    doc = Document(
+        question=Question("Capital?"),
+        answers=Answer(["Paris"]),
+        contexts=[Context(id="0", title=" ".join(f"title{i}" for i in range(40)), text="body")],
+    )
+
+    answers = ralm.answer_questions([doc])
+
+    assert answers == ["Paris"]
+    kept = " ".join(tokenizer.decode_ids(model.seen_input_ids[0]))
+    assert "Question: Capital?" in kept
+    assert "title0" not in kept
+    assert kept.endswith("Answer:")
 
 
 def test_short_prompt_within_budget_is_not_truncated(ralm_modules):
