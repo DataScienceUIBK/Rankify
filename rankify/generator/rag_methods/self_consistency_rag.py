@@ -1,7 +1,7 @@
 from typing import List, Optional
 from collections import Counter
 from rankify.generator.models.base_rag_model import BaseRAGModel
-from rankify.dataset.dataset import Document, Answer
+from rankify.dataset.dataset import Document, Answer, Context
 from rankify.generator.rag_methods.base_rag_method import BaseRAGMethod
 from tqdm.auto import tqdm 
 
@@ -136,17 +136,33 @@ class SelfConsistencyRAG(BaseRAGMethod):
 
             print(f"Generated {len(sample_answers)} samples: {sample_answers}")
 
+            if not sample_answers:
+                answers.append("")
+                continue
+
             # Use reranker if provided, otherwise majority vote
             if self.reranker:
-                rerank_docs = []
-                for ans in sample_answers:
-                    doc = Document(question=document.question, answers=Answer(answers=[ans]), contexts=document.contexts)
-                    rerank_docs.append(doc)
-                reranked = self.reranker.rank(rerank_docs)
-                best_answer = reranked[0].answers.answers
-                if isinstance(best_answer, list):
-                    best_answer = best_answer[0]
-                answers.append(best_answer)
+                # Rank candidate answers as Contexts in one Document: Rankify
+                # rerankers reorder doc.contexts and leave the documents list intact.
+                candidates = list(dict.fromkeys(ans.strip() for ans in sample_answers if ans.strip()))
+                if not candidates:
+                    answers.append("")
+                    continue
+                if len(candidates) == 1:
+                    answers.append(candidates[0])
+                    continue
+                candidate_doc = Document(
+                    question=document.question,
+                    answers=Answer(answers=[]),
+                    contexts=[
+                        Context(id=str(idx), title="", text=ans)
+                        for idx, ans in enumerate(candidates)
+                    ],
+                )
+                reranked = self.reranker.rank([candidate_doc])
+                ranked_doc = reranked[0] if reranked else candidate_doc
+                ranked_contexts = ranked_doc.reorder_contexts or ranked_doc.contexts
+                answers.append(ranked_contexts[0].text)
             else:
                 # Majority vote (with normalization)
                 def normalize(text):
