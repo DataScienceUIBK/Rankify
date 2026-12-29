@@ -1,29 +1,18 @@
 """The BGE retriever must find the passages of an index built from the user's own corpus."""
 
-import importlib.util
 import json
-import sys
 import types
 from pathlib import Path
-from unittest import mock
 
 import numpy as np
 import pytest
-import torch  # noqa: F401 - avoid reloading torch inside mock.patch.dict
 
 from rankify.dataset.dataset import Answer, Document, Question
 
+from .stubbed_import import import_with_stubs
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RETRIEVERS = REPO_ROOT / "rankify" / "retrievers"
-
-
-def _load(name, path, stubs):
-    with mock.patch.dict(sys.modules, stubs):
-        spec = importlib.util.spec_from_file_location(name, path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-        return module
 
 
 @pytest.fixture(scope="module")
@@ -41,12 +30,14 @@ def modules():
         "pyserini.eval.evaluate_dpr_retrieval": dpr,
         "rankify.retrievers": package,
     }
-    converters = _load(
+    converters = import_with_stubs(
         "rankify.indexing.format_converters",
         REPO_ROOT / "rankify" / "indexing" / "format_converters.py",
         stubs,
     )
-    bge = _load("rankify.retrievers.bge_retriever", RETRIEVERS / "bge_retriever.py", stubs)
+    bge = import_with_stubs(
+        "rankify.retrievers.bge_retriever", RETRIEVERS / "bge_retriever.py", stubs
+    )
     return converters.to_tsv, bge.BGERetriever
 
 

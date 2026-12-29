@@ -143,8 +143,7 @@ class DenseRetriever(BaseRetriever):
         print("Loading MSMARCO corpus...")
         self.corpus = {}
         with open(corpus_file, "r", encoding="utf-8") as f:
-            next(f)  # Skip header
-            for line in f:
+            for line in f:  # The file has no header: its first line is passage 0
                 parts = line.strip().split("\t")
                 if len(parts) >= 3:
                     doc_id, text, title = parts[0], parts[1], parts[2]

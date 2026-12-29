@@ -1,22 +1,20 @@
 """A download that breaks off must not be taken for the finished file on the next run."""
 
 import http.server
-import importlib.util
 import io
-import sys
 import tarfile
 import threading
 import types
 import zipfile
 from pathlib import Path
-from unittest import mock
 
 import pytest
 import requests
-import torch  # noqa: F401 - avoid reloading torch inside mock.patch.dict
 
 from rankify.dataset.dataset import Dataset
 from rankify.utils.dataset import download as dataset_download
+
+from .stubbed_import import import_with_stubs
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ROWS = 500
@@ -115,15 +113,8 @@ def _retriever_module(name):
         "rankify.utils.retrievers.colbert.colbert.infra",
     ):
         stubs[stub] = Stub(stub)
-    full_name = f"rankify.retrievers.{name}"
-    with mock.patch.dict(sys.modules, stubs):
-        spec = importlib.util.spec_from_file_location(
-            full_name, REPO_ROOT / "rankify" / "retrievers" / f"{name}.py"
-        )
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[full_name] = module
-        spec.loader.exec_module(module)
-        return module
+    path = REPO_ROOT / "rankify" / "retrievers" / f"{name}.py"
+    return import_with_stubs(f"rankify.retrievers.{name}", path, stubs)
 
 
 def _index_manager(cache_dir, configs):
