@@ -1,8 +1,6 @@
 import os
-import requests
+from rankify.utils.file_download import download_file
 from rankify.utils.pre_defined_datasets import HF_PRE_DEFIND_DATASET
-from tqdm import tqdm
-import os
 from pathlib import Path
 
 def get_cache_dir():
@@ -39,27 +37,7 @@ class DownloadManger:
             print(f"File {file_path} already exists. Skipping download.")
             return file_path
 
-        os.makedirs(path, exist_ok=True)
-
         for url in urls:
-            response = requests.get(url, stream=True)
-            if response.status_code == 200:
-                total_size = int(response.headers.get('content-length', 0))
-                with open(file_path, 'wb') as file, tqdm(
-                    desc=f"Downloading {retriever} {dataset_name} {filename}",
-                    unit='B',
-                    unit_scale=True,
-                    unit_divisor=1024,
-                    total=total_size,
-                ) as bar:
-                    # Update progress bar while streaming chunks
-                    for chunk in response.iter_content(chunk_size=1024):
-                        if chunk:  # Filter out keep-alive chunks
-                            file.write(chunk)
-                            bar.update(len(chunk))
-                
-                return file_path
-            else:
-                raise Exception(f'Failed to download the file from {url}')
+            return download_file(url, file_path, f"Downloading {retriever} {dataset_name} {filename}")
 
 

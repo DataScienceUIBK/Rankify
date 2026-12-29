@@ -1,8 +1,9 @@
 from rankify.utils.dataset.utils import get_datasets_info
 from rankify.utils.dataset.download import DownloadManger
+from rankify.utils.file_download import download_file
 import json
 from typing import List,Optional,Dict
-import os, requests
+import os
 from tqdm import tqdm
 import csv
 
@@ -369,11 +370,7 @@ class Dataset:
         """
         if not os.path.exists(self.PASSAGES_FILE):
             print(f"Downloading passages from {self.PASSAGES_URL}...")
-            os.makedirs(os.path.dirname(self.PASSAGES_FILE), exist_ok=True)
-            response = requests.get(self.PASSAGES_URL, stream=True)
-            with open(self.PASSAGES_FILE, "wb") as f:
-                for chunk in tqdm(response.iter_content(chunk_size=1024), desc="Downloading Passages"):
-                    f.write(chunk)
+            download_file(self.PASSAGES_URL, self.PASSAGES_FILE, "Downloading Passages")
             print(f"Passages file downloaded and saved to {self.PASSAGES_FILE}")
         else:
             print(f"Passages file already exists at {self.PASSAGES_FILE}")

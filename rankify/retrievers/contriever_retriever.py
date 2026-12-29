@@ -1,13 +1,10 @@
 import os
-import requests
 import numpy as np
 import torch
 from tqdm import tqdm
 from typing import List, Dict, Union
 import pickle
 import glob
-import tarfile
-import zipfile
 from urllib.parse import urlparse
 
 from rankify.utils.retrievers.contriever.index import Indexer
@@ -19,6 +16,7 @@ from pyserini.eval.evaluate_dpr_retrieval import has_answers, SimpleTokenizer
 from .base_retriever import BaseRetriever
 from .index_manager import IndexManager
 from rankify.dataset.dataset import Document, Context
+from rankify.utils.file_download import download_file
 
 # Set tokenizers parallelism
 os.environ["TOKENIZERS_PARALLELISM"] = "true"
@@ -124,28 +122,8 @@ class ContrieverRetriever(BaseRetriever):
         
         # Handle embeddings download and extraction
         embeddings_url = config.get("url")
-        if embeddings_url and not os.path.exists(self.index_path):
-            os.makedirs(self.index_path, exist_ok=True)
-            
-            archive_name = self._clean_filename(embeddings_url)
-            archive_path = os.path.join(self.index_path, archive_name)
-            
-            print(f"Downloading embeddings for '{self.index_type}'...")
-            self._download_file(embeddings_url, archive_path)
-            
-            # Extract based on file type
-            if archive_name.endswith(".tar"):
-                print(f"Extracting TAR archive for '{self.index_type}'...")
-                with tarfile.open(archive_path, "r") as tar:
-                    tar.extractall(path=self.index_path)
-            elif archive_name.endswith(".zip"):
-                print(f"Extracting ZIP archive for '{self.index_type}'...")
-                with zipfile.ZipFile(archive_path, "r") as zip_ref:
-                    zip_ref.extractall(self.index_path)
-            else:
-                raise ValueError(f"Unsupported archive format: {archive_name}")
-            
-            os.remove(archive_path)  # Clean up
+        if embeddings_url:
+            self.index_manager.ensure_unpacked(embeddings_url, self.index_path)
         
         # Handle passages download
         passages_url = config.get("passages_url")
@@ -155,7 +133,7 @@ class ContrieverRetriever(BaseRetriever):
             
             if not os.path.exists(passage_path):
                 print(f"Downloading passages '{passage_filename}'...")
-                self._download_file(passages_url, passage_path)
+                download_file(passages_url, passage_path)
     
     def _get_passage_path(self):
         """Get path to passages file."""
@@ -173,17 +151,6 @@ class ContrieverRetriever(BaseRetriever):
         """Extract filename from URL, removing query parameters."""
         parsed_url = urlparse(url)
         return os.path.basename(parsed_url.path).split('?')[0]
-    
-    def _download_file(self, url: str, save_path: str):
-        """Download file from URL with progress bar."""
-        os.makedirs(os.path.dirname(save_path), exist_ok=True)
-        response = requests.get(url, stream=True)
-        response.raise_for_status()
-        
-        with open(save_path, "wb") as f:
-            for chunk in tqdm(response.iter_content(chunk_size=1024), 
-                            desc=f"Downloading {os.path.basename(save_path)}"):
-                f.write(chunk)
     
     def _load_index(self) -> Indexer:
         """Load or build the FAISS index using Contriever utilities."""

@@ -1,7 +1,6 @@
 # dense_retriever.py
 import json
 import os
-import requests
 from typing import List
 from pyserini.search.faiss import FaissSearcher
 from pyserini.eval.evaluate_dpr_retrieval import has_answers, SimpleTokenizer
@@ -11,6 +10,7 @@ from tqdm import tqdm
 from .base_retriever import BaseRetriever
 from .index_manager import IndexManager
 from rankify.dataset.dataset import Document, Context
+from rankify.utils.file_download import download_file
 
 class DenseRetriever(BaseRetriever):
     """
@@ -138,7 +138,7 @@ class DenseRetriever(BaseRetriever):
         
         if not os.path.exists(corpus_file):
             print("Downloading MSMARCO corpus...")
-            self._download_file(self.MSMARCO_CORPUS_URL, corpus_file)
+            download_file(self.MSMARCO_CORPUS_URL, corpus_file)
         
         print("Loading MSMARCO corpus...")
         self.corpus = {}
@@ -149,18 +149,6 @@ class DenseRetriever(BaseRetriever):
                 if len(parts) >= 3:
                     doc_id, text, title = parts[0], parts[1], parts[2]
                     self.corpus[doc_id] = {"text": text, "title": title}
-    
-    def _download_file(self, url: str, save_path: str):
-        """Download a file from URL."""
-        os.makedirs(os.path.dirname(save_path), exist_ok=True)
-        print(f"Downloading {os.path.basename(save_path)}...")
-        response = requests.get(url, stream=True)
-        response.raise_for_status()
-        
-        with open(save_path, "wb") as f:
-            for chunk in tqdm(response.iter_content(chunk_size=1024), 
-                            desc=f"Downloading {os.path.basename(save_path)}"):
-                f.write(chunk)
     
     def retrieve(self, documents: List[Document]) -> List[Document]:
         """Retrieve relevant contexts using dense retrieval."""

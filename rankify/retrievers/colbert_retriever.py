@@ -1,6 +1,5 @@
 import os
 import json
-import requests
 import zipfile
 from tqdm import tqdm
 from typing import List
@@ -13,6 +12,7 @@ from pyserini.eval.evaluate_dpr_retrieval import has_answers, SimpleTokenizer
 from .base_retriever import BaseRetriever
 from .index_manager import IndexManager
 from rankify.dataset.dataset import Document, Context
+from rankify.utils.file_download import download_file
 
 
 class ColBERTRetriever(BaseRetriever):
@@ -180,13 +180,13 @@ class ColBERTRetriever(BaseRetriever):
                     filename = self._extract_filename_from_url(url)
                     local_path = os.path.join(self.index_path, filename)
                     if not os.path.exists(local_path):
-                        self._download_file(url, local_path)
+                        download_file(url, local_path)
                 self._extract_multi_part_zip()
             else:
                 # Single file download
                 zip_path = os.path.join(self.index_path, "index.zip")
                 if not os.path.exists(zip_path):
-                    self._download_file(urls, zip_path)
+                    download_file(urls, zip_path)
                 self._extract_zip_files()
         
         # Download passages if needed
@@ -195,7 +195,7 @@ class ColBERTRetriever(BaseRetriever):
             passages_filename = self._extract_filename_from_url(passages_url)
             passages_path = os.path.join(self.index_manager.cache_dir, passages_filename)
             if not os.path.exists(passages_path):
-                self._download_file(passages_url, passages_path)
+                download_file(passages_url, passages_path)
     
     def _get_passages_file_path(self):
         """Get path to passages file for prebuilt indices."""
@@ -219,17 +219,6 @@ class ColBERTRetriever(BaseRetriever):
         """Extract filename from URL, ignoring query parameters."""
         parsed_url = urlparse(url)
         return os.path.basename(parsed_url.path).split('?')[0]
-    
-    def _download_file(self, url: str, save_path: str):
-        """Download file from URL with progress bar."""
-        os.makedirs(os.path.dirname(save_path), exist_ok=True)
-        response = requests.get(url, stream=True)
-        response.raise_for_status()
-        
-        with open(save_path, "wb") as f:
-            for chunk in tqdm(response.iter_content(chunk_size=1024), 
-                            desc=f"Downloading {os.path.basename(save_path)}"):
-                f.write(chunk)
     
     def _extract_zip_files(self):
         """Extract ZIP files in the index folder."""

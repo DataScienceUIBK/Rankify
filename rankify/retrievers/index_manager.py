@@ -2,10 +2,13 @@
 import os
 import json
 import requests
+import shutil
 import zipfile
 from pathlib import Path
 from typing import Dict, Optional
 from tqdm import tqdm
+
+from rankify.utils.file_download import download_file
 
 class IndexManager:
     """
@@ -192,36 +195,34 @@ class IndexManager:
         index_name = f"{method}_{index_type}"
         local_dir = os.path.join(self.cache_dir, "index", index_name)
         
-        if not os.path.exists(local_dir):
-            print(f"Downloading {method} index for {index_type}...")
-            self._download_and_extract(url, local_dir)
-        
+        self.ensure_unpacked(url, local_dir)
         return local_dir
     
-    def _download_and_extract(self, url: str, destination: str):
-        """Download and extract a ZIP file."""
-        os.makedirs(destination, exist_ok=True)
+    def ensure_unpacked(self, url: str, destination: str):
+        """Download an index archive and unpack it into `destination`, unless that is already done."""
+        archive_name = os.path.basename(url).split("?")[0]
+        archive_path = os.path.join(self.cache_dir, "temp", archive_name)
         
-        zip_name = os.path.basename(url).split("?")[0]
-        zip_path = os.path.join(self.cache_dir, "temp", zip_name)
+        # The archive is deleted once all of it is unpacked. If it is still there, or
+        # the folder is empty, an earlier run did not finish.
+        if (
+            os.path.isdir(destination)
+            and os.listdir(destination)
+            and not os.path.exists(archive_path)
+        ):
+            return
         
-        os.makedirs(os.path.dirname(zip_path), exist_ok=True)
+        # Earlier versions could leave a ZIP file behind that is cut off
+        if not os.path.exists(archive_path) or (
+            archive_path.endswith(".zip") and not zipfile.is_zipfile(archive_path)
+        ):
+            download_file(url, archive_path)
         
-        if not os.path.exists(zip_path):
-            response = requests.get(url, stream=True)
-            response.raise_for_status()
-            
-            with open(zip_path, "wb") as f:
-                for chunk in tqdm(response.iter_content(chunk_size=1024), 
-                                desc=f"Downloading {zip_name}"):
-                    f.write(chunk)
+        print(f"Extracting {archive_name}...")
+        shutil.unpack_archive(archive_path, destination)
         
-        print(f"Extracting {zip_name}...")
-        with zipfile.ZipFile(zip_path, "r") as zip_ref:
-            zip_ref.extractall(destination)
-        
-        # Clean up ZIP file
-        os.remove(zip_path)
+        # Clean up the archive
+        os.remove(archive_path)
         print("Extraction complete.")
     
     def load_id_mapping(self, index_path: str) -> Optional[Dict]:
