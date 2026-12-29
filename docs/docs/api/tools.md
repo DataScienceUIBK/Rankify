@@ -66,12 +66,18 @@ Results come back in the same `organic` shape (`title`, `link`, `snippet`). You 
 search_tool = WebSearchTool(search_provider='firecrawl')  # optional FIRECRAWL_API_KEY
 ```
 
+`'tavily'` uses the [Tavily Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search) and reads `TAVILY_API_KEY` when no key is passed. It returns up to twenty ranked results (title, link, snippet and, when known, a published date) in the same `organic` shape.
+
+```python
+search_tool = WebSearchTool(search_provider='tavily')  # uses TAVILY_API_KEY
+```
+
 The online retriever takes the same option:
 
 ```python
 from rankify.retrievers.retriever import Retriever
 
-retriever = Retriever(method="online", n_docs=5, search_provider="keenable")  # or "parallel", "tinyfish", "searchapi", "firecrawl"
+retriever = Retriever(method="online", n_docs=5, search_provider="keenable")  # or "parallel", "tinyfish", "searchapi", "firecrawl", "tavily"
 ```
 
 ## API Reference
