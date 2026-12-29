@@ -259,8 +259,14 @@ class HybridRetriever:
         context_map: Dict[Tuple[str, Any], Context] = {}
         
         for weight, result in zip(self._rrf_weights, results):
+            # Each retriever contributes only its best rank for a passage.
+            # Keep original positions for later hits, even after a duplicate.
+            seen = set()
             for rank, ctx in enumerate(result.contexts):
                 doc_id = _context_key(ctx)
+                if doc_id in seen:
+                    continue
+                seen.add(doc_id)
                 rrf_score = weight / (self.rrf_k + rank + 1)
                 rrf_scores[doc_id] += rrf_score
                 context_map[doc_id] = ctx
