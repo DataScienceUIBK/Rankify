@@ -573,16 +573,21 @@ class RankListwiseOSLLM(RankLLM):
         if current_window_size is None:
             current_window_size = self._window_size
 
-        if self._output_token_estimate and self._window_size == current_window_size:
-            return self._output_token_estimate
+        cache = getattr(self, "_output_token_estimates", None)
+        if not isinstance(cache, dict):
+            cache = {}
+            self._output_token_estimates = cache
+        cache_key = (bool(use_alpha), current_window_size)
+        if cache_key in cache:
+            return cache[cache_key]
 
         if use_alpha:
-            token_str = " > ".join([f"[{i+1}]" for i in range(current_window_size)])
-        else:
             token_str = " > ".join([f"[{chr(ALPH_START_IDX+i+1)}]" for i in range(current_window_size)])
+        else:
+            token_str = " > ".join([f"[{i+1}]" for i in range(current_window_size)])
 
         _output_token_estimate = len(self._tokenizer.encode(token_str)) - 1
-
+        cache[cache_key] = _output_token_estimate
         if self._window_size == current_window_size:
             self._output_token_estimate = _output_token_estimate
 
@@ -623,7 +628,9 @@ class RankListwiseOSLLM(RankLLM):
 
     def create_prompt(self, result, use_alpha: bool, rank_start: int, rank_end: int) -> Tuple[str, int]:
         query = result.query
+        window_len = rank_end - rank_start
         num = len(result.hits[rank_start:rank_end])
+        output_tokens = self.num_output_tokens(use_alpha, window_len)
         max_length = 300
         while True:
             messages = list()
@@ -646,15 +653,17 @@ class RankListwiseOSLLM(RankLLM):
             prompt = self._tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
             prompt = fix_text(prompt)
             num_tokens = self.get_num_tokens(prompt)
-            if num_tokens <= self.max_tokens() - self.num_output_tokens(rank_end - rank_start):
+            if num_tokens <= self.max_tokens() - output_tokens or max_length <= 0:
                 break
-            else:
-                max_length -= max(
+            max_length = max(
+                0,
+                max_length
+                - max(
                     1,
-                    (
-                        num_tokens - self.max_tokens() + self.num_output_tokens(rank_end - rank_start)
-                    ) // ((rank_end - rank_start) * 4),
-                )
+                    (num_tokens - self.max_tokens() + output_tokens)
+                    // (max(1, window_len) * 4),
+                ),
+            )
         return prompt, num_tokens
 
     def create_prompt_batched(
