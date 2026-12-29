@@ -36,13 +36,15 @@ def server(monkeypatch):
             pass
 
         def do_GET(self):
+            # Decided before sending: the client may be killed while data is still on its way
+            stops = next(answers, False)
             self.send_response(200)
             self.send_header("Content-Length", str(len(CONTENT)))
             self.end_headers()
-            self.wfile.write(CONTENT[:-1])
-            if next(answers, False):
-                finish.wait(30)
             try:
+                self.wfile.write(CONTENT[:-1])
+                if stops:
+                    finish.wait(30)
                 self.wfile.write(CONTENT[-1:])
             except OSError:
                 pass  # The client was killed
