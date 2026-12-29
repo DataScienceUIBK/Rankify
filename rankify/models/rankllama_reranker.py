@@ -119,6 +119,9 @@ class RankLLaMAReranker(BaseRanking):
         )
         self.model = PeftModel.from_pretrained(base_model, model_name)
         self.model = self.model.merge_and_unload()
+        # The score is read at the last token before the padding, so the model has to
+        # look for the same pad token the tokenizer uses.
+        self.model.config.pad_token_id = self.tokenizer.pad_token_id
         self.model.eval()
         self.model.to(self.device)
 
