@@ -18,6 +18,7 @@ from pyserini.eval.evaluate_dpr_retrieval import has_answers, SimpleTokenizer
 
 from .base_retriever import BaseRetriever
 from rankify.dataset.dataset import Document, Context
+from rankify.utils.embedding_cache import embedding_fingerprint
 
 
 def get_scores(
@@ -44,7 +45,7 @@ def get_scores(
 class BgeReasonerRetriever(BaseRetriever):
     '''
     Retriever for the BGE-Reasoner-Embed-Qwen3-8B model.
-    - caches doc embeddings in cache_dir/doc_emb/corpus_id/bge-reasoner-embed/0.npy
+    - caches doc embeddings in cache_dir/doc_emb/corpus_id/bge-reasoner-embed/0-<fingerprint>.npy
     - encodes queries
     - cosine similarity + top-k
     '''
@@ -141,7 +142,8 @@ class BgeReasonerRetriever(BaseRetriever):
         corpus_id = self._corpus_id()
         folder = os.path.join(self.cache_dir, "doc_emb", corpus_id, self.model_id)
         os.makedirs(folder, exist_ok=True)
-        return os.path.join(folder, "0.npy")
+        fingerprint = embedding_fingerprint(self.doc_texts, checkpoint=self.checkpoint)
+        return os.path.join(folder, f"0-{fingerprint}.npy")
     
     def _load_or_build_doc_embeddings(self):
         cache_file = self._cache_file()

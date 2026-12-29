@@ -17,6 +17,7 @@ from torchmetrics.functional.pairwise import pairwise_cosine_similarity
 from pyserini.eval.evaluate_dpr_retrieval import has_answers, SimpleTokenizer
 
 from .base_retriever import BaseRetriever
+from rankify.utils.embedding_cache import embedding_fingerprint
 from rankify.utils.remote_code import resolve_trust_remote_code
 from rankify.dataset.dataset import Document, Context
 
@@ -43,7 +44,7 @@ def get_scores(
 class ReasonIRRetriever(BaseRetriever):
     """
     Rankify retriever wrapper for ReasonIR (uses model.encode with instructions)
-    - caches doc embeddings in cache_dir/doc_emb/corpus_id/reasonir/0.npy
+    - caches doc embeddings in cache_dir/doc_emb/corpus_id/reasonir/0-<fingerprint>.npy
     - encodes queries
     - cosine similarity + top-k
     """
@@ -143,7 +144,14 @@ class ReasonIRRetriever(BaseRetriever):
             "reasonir",
         )
         os.makedirs(folder, exist_ok=True)
-        return os.path.join(folder, "0.npy")
+        fingerprint = embedding_fingerprint(
+            self.doc_texts,
+            checkpoint=self.checkpoint,
+            instruction=self.doc_instruction,
+            task=self.task,
+            max_length=self.doc_max_length,
+        )
+        return os.path.join(folder, f"0-{fingerprint}.npy")
 
     @torch.no_grad()
     def _encode(self, texts: List[str], instruction: str, max_length: int):

@@ -41,6 +41,7 @@ except ImportError:
 
 from .base_retriever import BaseRetriever
 from rankify.dataset.dataset import Document, Context
+from rankify.utils.embedding_cache import embedding_fingerprint
 
 # Default model names per provider
 _DEFAULT_MODELS = {
@@ -224,7 +225,7 @@ class APIEmbeddingRetriever(BaseRetriever):
             self.cache_dir, "api_emb", self.provider, self.model_name.replace("/", "_"), corpus_id
         )
         os.makedirs(folder, exist_ok=True)
-        return os.path.join(folder, "doc_emb.npy")
+        return os.path.join(folder, f"doc_emb-{embedding_fingerprint(self.doc_texts)}.npy")
 
     def _load_or_build_embeddings(self) -> np.ndarray:
         cache = self._cache_path()
