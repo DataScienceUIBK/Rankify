@@ -98,7 +98,7 @@ def _sample_document():
     )
 
 
-def test_reranker_ranks_candidate_answers_instead_of_returning_first(sc_module):
+def test_reranker_breaks_ties_using_contexts_instead_of_returning_first(sc_module):
     doc = _sample_document()
     model = _FakeModel(["Lisbon", "Rio de Janeiro", "Sao Paulo"])
     reranker = _ContextScoringReranker(
@@ -118,11 +118,23 @@ def test_reranker_ranks_candidate_answers_instead_of_returning_first(sc_module):
     assert doc.reorder_contexts is None
 
 
-def test_reranker_strips_and_deduplicates_candidates_and_skips_blanks(sc_module):
+def test_clear_majority_wins_without_calling_reranker(sc_module):
     doc = _sample_document()
-    model = _FakeModel(["  ", "Lisbon", "  Sao Paulo\n", "Lisbon", "Sao Paulo", ""])
-    reranker = _ContextScoringReranker({"Lisbon": 0.2, "Sao Paulo": 0.9})
-    rag = sc_module.SelfConsistencyRAG(model=model, num_samples=6, reranker=reranker)
+    model = _FakeModel(["Sao Paulo", "Sao Paulo", "verbose wrong repeat of the question"])
+    reranker = _ContextScoringReranker(
+        {"Sao Paulo": 0.1, "verbose wrong repeat of the question": 0.99}
+    )
+    rag = sc_module.SelfConsistencyRAG(model=model, num_samples=3, reranker=reranker)
+
+    assert rag.answer_questions([doc]) == ["Sao Paulo"]
+    assert reranker.calls == []
+
+
+def test_reranker_only_scores_tied_top_candidates_after_stripping_blanks(sc_module):
+    doc = _sample_document()
+    model = _FakeModel(["  ", "Lisbon", "  Sao Paulo\n", "Lisbon", "Sao Paulo", "Rio", ""])
+    reranker = _ContextScoringReranker({"Lisbon": 0.2, "Sao Paulo": 0.9, "Rio": 0.99})
+    rag = sc_module.SelfConsistencyRAG(model=model, num_samples=7, reranker=reranker)
 
     answers = rag.answer_questions([doc])
 
@@ -175,7 +187,7 @@ def test_reranker_falls_back_to_contexts_if_reorder_contexts_unset(sc_module):
     assert rag.answer_questions([doc]) == ["Sao Paulo"]
 
 
-def test_majority_vote_still_works_and_handles_string_or_empty(sc_module):
+def test_majority_vote_still_works_and_handles_string_blanks_or_empty(sc_module):
     doc = _sample_document()
 
     majority = sc_module.SelfConsistencyRAG(
@@ -183,6 +195,12 @@ def test_majority_vote_still_works_and_handles_string_or_empty(sc_module):
         num_samples=3,
     )
     assert majority.answer_questions([doc]) == ["Sao Paulo"]
+
+    skips_blanks = sc_module.SelfConsistencyRAG(
+        model=_FakeModel(["", "  ", "Sao Paulo"]),
+        num_samples=3,
+    )
+    assert skips_blanks.answer_questions([doc]) == ["Sao Paulo"]
 
     single_str = sc_module.SelfConsistencyRAG(model=_FakeModel("  Sao Paulo "), num_samples=1)
     assert single_str.answer_questions([doc]) == ["Sao Paulo"]

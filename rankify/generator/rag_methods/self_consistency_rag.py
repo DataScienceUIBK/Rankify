@@ -140,34 +140,33 @@ class SelfConsistencyRAG(BaseRAGMethod):
                 answers.append("")
                 continue
 
-            # Use reranker if provided, otherwise majority vote
-            if self.reranker:
-                # Rank candidate answers as Contexts in one Document: Rankify
-                # rerankers reorder doc.contexts and leave the documents list intact.
-                candidates = list(dict.fromkeys(ans.strip() for ans in sample_answers if ans.strip()))
-                if not candidates:
-                    answers.append("")
-                    continue
-                if len(candidates) == 1:
-                    answers.append(candidates[0])
-                    continue
-                candidate_doc = Document(
-                    question=document.question,
-                    answers=Answer(answers=[]),
-                    contexts=[
-                        Context(id=str(idx), title="", text=ans)
-                        for idx, ans in enumerate(candidates)
-                    ],
-                )
-                reranked = self.reranker.rank([candidate_doc])
-                ranked_doc = reranked[0] if reranked else candidate_doc
-                ranked_contexts = ranked_doc.reorder_contexts or ranked_doc.contexts
-                answers.append(ranked_contexts[0].text)
-            else:
-                # Majority vote (with normalization)
-                def normalize(text):
-                    return text.strip()
-                normalized = [normalize(ans) for ans in sample_answers]
-                most_common, _ = Counter(normalized).most_common(1)[0]
-                answers.append(most_common)
+            non_blank = [ans.strip() for ans in sample_answers if ans.strip()]
+            if not non_blank:
+                answers.append("")
+                continue
+
+            # Majority vote is the primary rule (Counter preserves first-seen order).
+            # Only use the reranker to break ties among the most frequent answers.
+            counts = Counter(non_blank)
+            max_count = max(counts.values())
+            top_candidates = [ans for ans, count in counts.items() if count == max_count]
+
+            if len(top_candidates) == 1 or not self.reranker:
+                answers.append(top_candidates[0])
+                continue
+
+            # Rank tied candidates as Contexts in one Document: Rankify
+            # rerankers reorder doc.contexts and leave the documents list intact.
+            candidate_doc = Document(
+                question=document.question,
+                answers=Answer(answers=[]),
+                contexts=[
+                    Context(id=str(idx), title="", text=ans)
+                    for idx, ans in enumerate(top_candidates)
+                ],
+            )
+            reranked = self.reranker.rank([candidate_doc])
+            ranked_doc = reranked[0] if reranked else candidate_doc
+            ranked_contexts = ranked_doc.reorder_contexts or ranked_doc.contexts
+            answers.append(ranked_contexts[0].text)
         return answers
