@@ -76,12 +76,9 @@ class GeneratorMetrics:
             for doc, p in zip(documents, predictions):
                 ans = getattr(doc.answers, "answers", getattr(doc, "answers", []))
                 refs_row = ans if isinstance(ans, list) else [str(ans)]
-                if not refs_row:
-                    refs_row = [""]
-                
-                best_ref = max(refs_row, key=lambda s: len(s))
                 cands.append(p or "")
-                refs.append(best_ref)
+                # BERTScore selects the best match within each prediction's references.
+                refs.append(refs_row or [""])
 
             P, R, F1 = bert_score(cands, refs, lang="en", rescale_with_baseline=True)
             return {
