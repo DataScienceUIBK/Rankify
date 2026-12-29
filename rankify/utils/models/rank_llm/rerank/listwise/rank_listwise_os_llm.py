@@ -299,17 +299,22 @@ class RankListwiseOSLLM(ListwiseRankLLM):
         if current_window_size is None:
             current_window_size = self._window_size
 
-        if self._output_token_estimate and self._window_size == current_window_size:
-            return self._output_token_estimate
+        cache = getattr(self, "_output_token_estimates", None)
+        if not isinstance(cache, dict):
+            cache = {}
+            self._output_token_estimates = cache
+        cache_key = (bool(use_alpha), current_window_size)
+        if cache_key in cache:
+            return cache[cache_key]
 
         if use_alpha:
-            token_str = " > ".join([f"[{i+1}]" for i in range(current_window_size)])
-        else:
             token_str = " > ".join([f"[{chr(ALPH_START_IDX+i+1)}]" for i in range(current_window_size)])
+        else:
+            token_str = " > ".join([f"[{i+1}]" for i in range(current_window_size)])
 
         _output_token_estimate = len(self._tokenizer.encode(token_str)) - 1
-
-        if self._output_token_estimate is None and self._window_size == current_window_size:
+        cache[cache_key] = _output_token_estimate
+        if self._window_size == current_window_size:
             self._output_token_estimate = _output_token_estimate
 
         return _output_token_estimate
@@ -376,20 +381,18 @@ class RankListwiseOSLLM(ListwiseRankLLM):
                 prompt = self._tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
                 prompt = fix_text(prompt)
                 num_tokens = self.get_num_tokens(prompt)
-                if num_tokens <= self.max_tokens() - self.num_output_tokens(
-                    rank_end - rank_start, use_alpha
-                ):
+                output_tokens = self.num_output_tokens(rank_end - rank_start, use_alpha)
+                if num_tokens <= self.max_tokens() - output_tokens or max_length <= 0:
                     break
-                else:
-                    max_length -= max(
+                max_length = max(
+                    0,
+                    max_length
+                    - max(
                         1,
-                        (
-                            num_tokens
-                            - self.max_tokens()
-                            + self.num_output_tokens(rank_end - rank_start, use_alpha)
-                        )
-                        // ((rank_end - rank_start) * 4),
-                    )
+                        (num_tokens - self.max_tokens() + output_tokens)
+                        // (max(1, rank_end - rank_start) * 4),
+                    ),
+                )
             else:
                 conv = get_conversation_template(self._model)
                 if self._system_message:
@@ -412,20 +415,18 @@ class RankListwiseOSLLM(ListwiseRankLLM):
                 prompt = conv.get_prompt()
                 prompt = fix_text(prompt)
                 num_tokens = self.get_num_tokens(prompt)
-                if num_tokens <= self.max_tokens() - self.num_output_tokens(
-                    rank_end - rank_start, use_alpha
-                ):
+                output_tokens = self.num_output_tokens(rank_end - rank_start, use_alpha)
+                if num_tokens <= self.max_tokens() - output_tokens or max_length <= 0:
                     break
-                else:
-                    max_length -= max(
+                max_length = max(
+                    0,
+                    max_length
+                    - max(
                         1,
-                        (
-                            num_tokens
-                            - self.max_tokens()
-                            + self.num_output_tokens(rank_end - rank_start, use_alpha)
-                        )
-                        // ((rank_end - rank_start) * 4),
-                    )
+                        (num_tokens - self.max_tokens() + output_tokens)
+                        // (max(1, rank_end - rank_start) * 4),
+                    ),
+                )
         return prompt, self.get_num_tokens(prompt)
 
     def create_prompt_batched(
