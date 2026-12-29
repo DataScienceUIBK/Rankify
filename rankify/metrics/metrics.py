@@ -12,6 +12,7 @@ import os
 
 from ._trec import trec_scores, write_trec_run
 from ._validation import validate_prediction_count
+from .retriever_metrics import RetrieverMetrics
 
 
 def normalize_answer(s):
@@ -499,10 +500,7 @@ class Metrics:
         Returns:
             dict: Dictionary with **Top-K accuracy scores**.
         """
-        results = {}
-        for k in ks:
-            results[f'top_{k}'] = self.top_k_accuracy(k, use_reordered)
-        return results
+        return RetrieverMetrics(self.documents).topk_many(ks, use_reordered)
 
     def calculate_generation_metrics(self, predictions):
         """
