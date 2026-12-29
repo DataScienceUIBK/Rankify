@@ -1,4 +1,5 @@
 # rankify/metrics/retriever_metrics.py
+from itertools import islice
 from typing import Dict, List, Optional
 import warnings
 import sys
@@ -28,16 +29,30 @@ class RetrieverMetrics:
 
     # ---------- Top-K ----------
     def top_k_accuracy(self, k: int, use_reordered: bool = False) -> float:
-        hits, total = 0, 0
-        for document in self.documents:
-            contexts = document.reorder_contexts if (use_reordered and getattr(document, "reorder_contexts", None)) else document.contexts
-            if any(getattr(c, "has_answer", False) for c in (contexts or [])[:k]):
-                hits += 1
-            total += 1
-        return (hits / total) * 100 if total else 0.0
+        return self.topk_many([k], use_reordered)[f"top_{k}"]
 
     def topk_many(self, ks=(1, 5, 10, 20, 50, 100), use_reordered: bool = False) -> Dict[str, float]:
-        return {f"top_{k}": self.top_k_accuracy(k, use_reordered) for k in ks}
+        """Score all cutoffs in one pass, including for a stream of documents."""
+        hits = dict.fromkeys(ks, 0)
+        if not hits:
+            return {}
+
+        # A negative slice end depends on the length of each context list.
+        limit = max(hits) if min(hits) >= 0 else None
+        total = 0
+        for document in self.documents:
+            total += 1
+            reordered = getattr(document, "reorder_contexts", None) if use_reordered else None
+            contexts = reordered or document.contexts or []
+            for rank, context in enumerate(islice(contexts, limit), start=1):
+                if getattr(context, "has_answer", False):
+                    # The first relevant context determines every hit for this query.
+                    for k in hits:
+                        if rank <= (k if k >= 0 else len(contexts) + k):
+                            hits[k] += 1
+                    break
+
+        return {f"top_{k}": (count / total) * 100 if total else 0.0 for k, count in hits.items()}
 
     # ---------- TREC (kept from your Metrics) ----------
     def _generate_trec(self, use_reordered=False) -> str:
