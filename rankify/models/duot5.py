@@ -1,8 +1,10 @@
+import copy
 import logging
-from math import ceil
+from collections.abc import Iterator
+from itertools import groupby, islice, permutations
+from operator import itemgetter
 from typing import List, Optional
 
-import copy
 import torch
 from tqdm import tqdm
 from transformers import T5ForConditionalGeneration, T5Tokenizer
@@ -22,7 +24,7 @@ class DuoT5(BaseRanking):
     DuoT5 ranks passages by generating pairwise relevance predictions ("true"/"false")
     for all query-document-document triples. For each pair of documents, it predicts
     whether Document0 is more relevant than Document1. The final ranking is derived by
-    aggregating pairwise preference probabilities into a per-document score.
+    aggregating pairwise log probabilities into a per-document score.
 
     References:
         - **Pradeep et al. (2021)**: *The Expando-Mono-Duo Design Pattern for Text Ranking
@@ -122,7 +124,7 @@ class DuoT5(BaseRanking):
         For every document, all ordered pairs of contexts are compared and the
         probability that context *i* is more relevant than context *j* is computed.
         Each context receives an aggregate score equal to the sum of its pairwise
-        preference probabilities and contexts are sorted in descending order of
+        log probabilities and contexts are sorted in descending order of
         that score.
 
         Args:
@@ -140,14 +142,11 @@ class DuoT5(BaseRanking):
                 doc.reorder_contexts = copy.deepcopy(doc.contexts)
                 continue
 
-            score_matrix = self._get_pairwise_scores(
-                query, doc_texts, max_length=self._context_size
-            )
-
-            # Aggregate: score(i) = Σ P(doc_i > doc_j)  for all j ≠ i
+            # Pairs arrive in row order, even when a batch spans multiple rows.
+            pairs = self._iter_pairwise_scores(query, doc_texts, self._context_size)
             agg_scores = [
-                sum(score_matrix[i][j] for j in range(n) if j != i)
-                for i in range(n)
+                sum(score for _, _, score in row)
+                for _, row in groupby(pairs, key=itemgetter(0))
             ]
 
             contexts = copy.deepcopy(doc.contexts)
@@ -162,7 +161,6 @@ class DuoT5(BaseRanking):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    @torch.inference_mode()
     def _get_pairwise_scores(
         self,
         query: str,
@@ -173,7 +171,7 @@ class DuoT5(BaseRanking):
         """
         Compute a pairwise preference score matrix for all ordered document pairs.
 
-        ``score_matrix[i][j]`` is the model probability that document *i* is more
+        ``score_matrix[i][j]`` is the log probability that document *i* is more
         relevant than document *j* (i.e. the log-softmax probability of the "true"
         token when document *i* is placed in the Document0 slot).
 
@@ -189,14 +187,26 @@ class DuoT5(BaseRanking):
         n = len(docs)
         score_matrix = [[0.0] * n for _ in range(n)]
 
+        for i, j, score in self._iter_pairwise_scores(query, docs, max_length, batch_size):
+            score_matrix[i][j] = score
+        return score_matrix
+
+    @torch.inference_mode()
+    def _iter_pairwise_scores(
+        self,
+        query: str,
+        docs: list[str],
+        max_length: int,
+        batch_size: int | None = None,
+    ) -> Iterator[tuple[int, int, float]]:
+        """Yield (i, j, log probability) in row-major order, skipping the diagonal."""
         if batch_size is None:
             batch_size = self.batch_size
+        if batch_size <= 0:
+            raise ValueError("batch_size must be positive")
 
-        # All ordered pairs (i, j) with i ≠ j
-        pairs = [(i, j) for i in range(n) for j in range(n) if i != j]
-
-        for start in range(0, len(pairs), batch_size):
-            batch_pairs = pairs[start : start + batch_size]
+        pairs = permutations(range(len(docs)), 2)
+        while batch_pairs := list(islice(pairs, batch_size)):
             prompts = [
                 self.inputs_template.format(
                     query=query, doc0=docs[i], doc1=docs[j]
@@ -225,12 +235,8 @@ class DuoT5(BaseRanking):
             # Extract true/false logits and convert to log-probabilities
             pair_logits = batch_logits[:, [self.token_false_id, self.token_true_id]]
             log_probs = torch.log_softmax(pair_logits, dim=-1)
-            probs = log_probs[:, 1].tolist()  # P(doc_i > doc_j)
-
-            for (i, j), prob in zip(batch_pairs, probs):
-                score_matrix[i][j] = prob
-
-        return score_matrix
+            for (i, j), score in zip(batch_pairs, log_probs[:, 1].tolist()):
+                yield i, j, score
 
     @torch.inference_mode()
     def _greedy_decode(
