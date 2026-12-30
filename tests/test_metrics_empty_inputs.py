@@ -86,6 +86,11 @@ def test_prediction_count_must_match_documents(metric_cls, predictions):
         ("No, it did not", "no", 1.0),
         ("unknown", "no", 0.0),
         ("born in 1987", "19", 0.0),
+        ("Manning's last season", "Manning", 1.0),
+        ("an 11-year run", "11", 1.0),
+        ("the Adriatic\u2014fell", "Adriatic", 1.0),
+        ("made in the US", "U.S.", 1.0),
+        ("I do not know", "A.I.", 0.0),
         ("他住在北京市", "北京", 1.0),
     ],
 )

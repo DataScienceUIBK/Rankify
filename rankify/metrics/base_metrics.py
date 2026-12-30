@@ -262,6 +262,13 @@ class RecallScore(F1Score):
 
         return {"recall": score*100}, metric_score_list
 
+def _words(s):
+    """Like normalize_answer, but punctuation becomes a space instead of joining the words around it."""
+    # Drop articles first, so that the "A" in "A.I." is not taken for one
+    s = re.sub(r'(?<!\S)(a|an|the)(?!\S)', ' ', s.lower())
+    s = ''.join(' ' if ch in string.punctuation or unicodedata.category(ch).startswith('P') else ch for ch in s)
+    return ' '.join(s.split())
+
 class ContainsMatch(BaseMetric):
     """
     Computes **Contains Match** metric.
@@ -280,8 +287,13 @@ class ContainsMatch(BaseMetric):
                 continue
             # Whole words only, except in scripts that do not put spaces between words
             unspaced = re.search(r"[\u0e00-\u0eff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", normalized_answer)
-            pad = "" if unspaced else " "
-            if f"{pad}{normalized_answer}{pad}" in f"{pad}{normalized_prediction}{pad}":
+            if unspaced:
+                if normalized_answer in normalized_prediction:
+                    return 1.0
+                continue
+            # Punctuation removed ("U.S." = "US") or turned into a space ("Manning's" has "Manning")
+            if (f" {normalized_answer} " in f" {normalized_prediction} "
+                    or f" {_words(answer)} " in f" {_words(prediction)} "):
                 return 1.0  # The prediction contains the answer
         return 0.0
 
