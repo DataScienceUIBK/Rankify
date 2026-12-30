@@ -271,6 +271,29 @@ class TestDuoT5Rank(unittest.TestCase):
         reranker.rank([doc])
         self.assertEqual(len(doc.reorder_contexts), len(doc.contexts))
 
+    def test_rank_streams_pairs_across_row_boundaries(self):
+        reranker = self._build_reranker_via_new()
+        doc = self._make_document()
+        reranker.batch_size = 6  # Four comparisons per row, two in the last batch.
+        reranker.inputs_template = "{doc0}|{doc1}"
+        texts = [ctx.text for ctx in doc.contexts]
+        prompts = [f"{a}|{b}" for a in texts for b in texts if a != b]
+        logits = torch.tensor([[0.0, x] for x in [1, 3, 0, 3, 2] for _ in range(4)])
+        scores = torch.log_softmax(logits, dim=-1)[:, 1].view(5, 4)
+        expected = sorted(zip(texts, map(sum, scores.tolist())), key=lambda x: x[1], reverse=True)
+
+        batches = [(None, batch) for batch in logits.split(reranker.batch_size)]
+        with patch.object(reranker, "_greedy_decode", side_effect=batches), patch.object(
+            reranker, "_get_pairwise_scores", side_effect=AssertionError("dense matrix")
+        ):
+            reranker.rank([doc])
+
+        self.assertEqual(
+            [call.args[0] for call in reranker.tokenizer.call_args_list],
+            [prompts[i:i + 6] for i in range(0, len(prompts), 6)],
+        )
+        self.assertEqual([(ctx.text, ctx.score) for ctx in doc.reorder_contexts], expected)
+
     def test_rank_preserves_context_objects(self):
         """reorder_contexts must contain the same texts as the original contexts."""
         reranker = self._build_reranker_via_new()
