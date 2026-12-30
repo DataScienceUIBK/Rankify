@@ -307,8 +307,13 @@ class HybridRetriever:
                 min_score = min(result.scores) if result.scores else 0.0
                 score_range = max_score - min_score if max_score != min_score else 1.0
             
+            # Each retriever contributes only its best hit for a passage, as in RRF.
+            seen = set()
             for j, ctx in enumerate(result.contexts):
                 doc_id = _context_key(ctx)
+                if doc_id in seen:
+                    continue
+                seen.add(doc_id)
                 
                 # Normalize and weight the score
                 if result.scores and j < len(result.scores):
