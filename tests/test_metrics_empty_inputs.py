@@ -77,3 +77,22 @@ def test_contains_match_empty_normalized_answer_does_not_match_nonempty_predicti
 def test_prediction_count_must_match_documents(metric_cls, predictions):
     with pytest.raises(ValueError, match=rf"Got {len(predictions)} predictions for 2 documents"):
         metric_cls({}).calculate_metric(_data(predictions, [["paris"], ["berlin"]]))
+
+
+@pytest.mark.parametrize("metric_cls", [ContainsMatch, BaseContainsMatch])
+@pytest.mark.parametrize(
+    "prediction, answer, expected",
+    [
+        ("No, it did not", "no", 1.0),
+        ("unknown", "no", 0.0),
+        ("born in 1987", "19", 0.0),
+        ("Manning's last season", "Manning", 1.0),
+        ("an 11-year run", "11", 1.0),
+        ("the Adriatic\u2014fell", "Adriatic", 1.0),
+        ("made in the US", "U.S.", 1.0),
+        ("I do not know", "A.I.", 0.0),
+        ("他住在北京市", "北京", 1.0),
+    ],
+)
+def test_contains_match_uses_whole_words(metric_cls, prediction, answer, expected):
+    assert metric_cls({}).calculate_contains(prediction, [answer]) == expected
