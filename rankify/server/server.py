@@ -180,11 +180,14 @@ class RankifyServer:
         from rankify.models.reranking import Reranking
         
         logger.info(f"Loading retriever: {self.config['retriever']}")
-        self._retriever = Retriever(
-            method=self.config["retriever"],
-            n_docs=self.config["n_docs"],
-            index_type=self.config["index_type"],
-        )
+        retriever_kwargs = {
+            "method": self.config["retriever"],
+            "n_docs": self.config["n_docs"],
+            "index_type": self.config["index_type"],
+        }
+        if self.config["retriever_model"]:
+            retriever_kwargs["encoder_name"] = self.config["retriever_model"]
+        self._retriever = Retriever(**retriever_kwargs)
         
         logger.info(f"Loading reranker: {self.config['reranker']}")
         self._reranker = Reranking(
