@@ -279,7 +279,10 @@ class ContainsMatch(BaseMetric):
                 if not normalized_prediction:
                     return 1.0
                 continue
-            if normalized_answer in normalized_prediction:
+            # Whole words only, except in scripts that do not put spaces between words
+            unspaced = re.search(r"[\u0e00-\u0eff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", normalized_answer)
+            pad = "" if unspaced else " "
+            if f"{pad}{normalized_answer}{pad}" in f"{pad}{normalized_prediction}{pad}":
                 return 1.0  # The prediction contains the answer
         return 0.0
 
