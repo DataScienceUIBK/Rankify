@@ -162,3 +162,13 @@ def test_weighted_fusion_keeps_hits_with_constant_scores():
     assert scores["b"] == pytest.approx(0.5)
     assert scores["c"] == pytest.approx(0.0)
     assert [ctx.id for ctx in fused][-1] == "c"
+
+
+def test_weighted_fusion_counts_only_the_first_hit_per_retriever():
+    sparse = [Context(id=doc_id, text=doc_id) for doc_id in ("a", "b", "b", "c")]
+    rankings = [RetrievalResult("sparse", sparse, [10.0, 8.0, 7.0, 0.0])]
+    rankings.append(RetrievalResult("dense", [Context(id="a", text="a"), Context(id="d", text="d")], [1.0, 0.0]))
+    fused = HybridRetriever(fusion="weighted", weights=[0.8, 0.2])._weighted_fusion(rankings)
+
+    assert [ctx.id for ctx in fused][:2] == ["a", "b"]
+    assert {ctx.id: ctx.score for ctx in fused} == pytest.approx({"a": 1.0, "b": 0.64, "c": 0.0, "d": 0.0})
