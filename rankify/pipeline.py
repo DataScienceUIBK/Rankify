@@ -72,14 +72,12 @@ class Pipeline:
         "rerank": {
             "retriever": "bm25",
             "reranker": "flashrank",
-            "reranker_model": "ms-marco-MiniLM-L-12-v2",
             "n_docs": 100,
             "top_k": 10,
         },
         "rag": {
             "retriever": "bm25",
             "reranker": "flashrank",
-            "reranker_model": "ms-marco-MiniLM-L-12-v2",
             "generator": "basic-rag",
             "generator_model": "gpt-4o-mini",
             "generator_backend": "openai",
@@ -113,7 +111,7 @@ class Pipeline:
             reranker: Reranker method (flashrank, monot5, rankgpt, etc.)
             generator: RAG method (basic-rag, chain-of-thought-rag, etc.)
             retriever_model: Specific retriever model name
-            reranker_model: Specific reranker model name
+            reranker_model: Specific reranker model name (default: depends on the reranker)
             generator_model: LLM model name for generation
             generator_backend: LLM backend (openai, azure, litellm, etc.)
             n_docs: Number of documents to retrieve
@@ -134,7 +132,7 @@ class Pipeline:
             "reranker": reranker or defaults.get("reranker"),
             "generator": generator or defaults.get("generator"),
             "retriever_model": retriever_model,
-            "reranker_model": reranker_model or defaults.get("reranker_model"),
+            "reranker_model": reranker_model,
             "generator_model": generator_model or defaults.get("generator_model"),
             "generator_backend": generator_backend or defaults.get("generator_backend"),
             "n_docs": n_docs,
