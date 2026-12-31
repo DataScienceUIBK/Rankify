@@ -77,3 +77,14 @@ def test_default_end_is_bounded_by_available_passages():
 def test_invalid_window_configuration_is_rejected(window_size, step):
     with pytest.raises(ValueError, match="window_size and step"):
         _ranker().sliding_windows(_document(3), rank_end=3, window_size=window_size, step=step)
+
+
+def test_atlascloud_qwen_preset_uses_atlas_gateway():
+    from rankify.utils.pre_defind_models import HF_PRE_DEFIND_MODELS, URL
+
+    assert HF_PRE_DEFIND_MODELS["rankgpt-api"]["atlascloud-qwen"] in URL
+    ranker = RankGPT(method="rankgpt-api", model_name="atlascloud-qwen", api_key="test-key")
+
+    assert ranker.url == "https://api.atlascloud.ai/v1"
+    assert ranker.model_name == "qwen/qwen3.5-flash"
+    assert str(ranker.model.client.base_url).rstrip("/") == "https://api.atlascloud.ai/v1"
