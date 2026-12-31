@@ -48,10 +48,12 @@ reranker = Reranking(method="monot5", model_name="monot5-large-msmarco")
 
 ## MonoBERT
 
-MonoBERT uses BERT cross-encoders:
+MonoBERT uses a BERT cross-encoder. Set `batch_size` to score several passages
+per forward pass. The default is 1. Larger batches pad to the longest pair in
+each batch and can require more memory.
 
 ```python
-reranker = Reranking(method="monobert", model_name="monobert-large")
+reranker = Reranking(method="monobert", model_name="monobert-large", batch_size=8)
 reranked = reranker.rank([document])
 ```
 
