@@ -153,6 +153,11 @@ class Retriever:
             # Add method parameter for dense retrievers
             if self.method in ["dpr-multi", "dpr-single", "bpr-single"]:
                 init_params["method"] = self.method
+
+            if self.encoder_name and self.method in ["bge", "colbert", "contriever", "hyde"]:
+                if init_params.get("model", self.encoder_name) != self.encoder_name:
+                    raise ValueError("encoder_name and model specify different models.")
+                init_params["model"] = self.encoder_name
         
         return retriever_class(**init_params)
     
