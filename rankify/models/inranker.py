@@ -93,7 +93,7 @@ class InRanker(BaseRanking):
         self.precision = kwargs.get("precision", "bf16")
         self.slient = kwargs.get("slient", True)
         self.batch_size = kwargs.get("batch_size", 32)
-        self.device = kwargs.get("device" , "cuda")
+        self.device = kwargs.get("device") or ("cuda" if torch.cuda.is_available() else "cpu")
         self.max_length = kwargs.get("max_length",512)
         if self.precision == "bf16":
             model_args["torch_dtype"] =  torch.bfloat16
