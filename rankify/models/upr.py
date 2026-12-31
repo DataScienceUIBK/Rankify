@@ -31,7 +31,7 @@ def set_random_seed(seed):
         ```
     """
     random.seed(seed)
-    numpy.seed(seed)
+    numpy.random.seed(seed)
     torch.manual_seed(seed)
 
 
@@ -84,7 +84,7 @@ class UPR(BaseRanking):
         self.model =  None
         self.tokenizer = None
         self.use_bf16 = kwargs.get("use_bf16", True) 
-        self.use_gpu = kwargs.get("use_gpu", True)  
+        self.use_gpu = kwargs.get("use_gpu", torch.cuda.is_available())  
         self.batch_size= kwargs.get("batch_size", 1)  
         self.shard_size = kwargs.get("shard_size", 128)   
         self.include_eos_token = kwargs.get("include_eos_token", True)    
@@ -112,7 +112,7 @@ class UPR(BaseRanking):
             )
 
         for param in self.model.parameters():
-            param.required_grad = False
+            param.requires_grad = False
         
         if self.use_gpu:
             self.model = self.model.cuda()
