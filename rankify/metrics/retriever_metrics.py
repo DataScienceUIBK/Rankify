@@ -2,9 +2,8 @@
 from itertools import islice
 from typing import Dict, List, Optional
 import warnings
-import sys
 
-from ._trec import trec_scores, write_trec_run
+from ._trec import evaluate_trec_run, trec_scores
 from ._validation import validated_inputs
 
 
@@ -77,8 +76,6 @@ class RetrieverMetrics:
         else:
             raise ValueError(f"Invalid qrel: {qrel}")
 
-        trec_file_path = write_trec_run(self._generate_trec(use_reordered))
-
         def run(cmd):
             try:
                 out = subprocess.run(cmd, capture_output=True, text=True, check=True)
@@ -90,17 +87,14 @@ class RetrieverMetrics:
                 warnings.warn(f"TREC eval failed: {e}")
                 return 0.0
 
-        base = [sys.executable, "-m", "pyserini.eval.trec_eval", "-c", "-m"]
-        results = {}
-        for k in ndcg_cuts:
-            results[f"ndcg@{k}"] = run([*base, f"ndcg_cut.{k}", os.fspath(qrel_path), trec_file_path])
-        for k in map_cuts:
-            results[f"map@{k}"] = run([*base, f"map_cut.{k}", os.fspath(qrel_path), trec_file_path])
-        for k in mrr_cuts:
-            results[f"mrr@{k}"] = run([*base, "recip_rank", "-M", str(k), os.fspath(qrel_path), trec_file_path])
-
-        os.remove(trec_file_path)
-        return results
+        return evaluate_trec_run(
+            self._generate_trec(use_reordered),
+            qrel_path,
+            ndcg_cuts=ndcg_cuts,
+            map_cuts=map_cuts,
+            mrr_cuts=mrr_cuts,
+            run_command=run,
+        )
 
     # ---------- RAGAS (retriever) ----------
     def ragas_retriever(self, predictions: List[str], judge_models, use_reordered_contexts: bool = True,

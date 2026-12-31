@@ -7,10 +7,9 @@ import math
 from functools import lru_cache
 from collections import Counter
 import subprocess
-import sys
 import os
 
-from ._trec import trec_scores, write_trec_run
+from ._trec import evaluate_trec_run, trec_scores
 from ._validation import validate_prediction_count
 from .retriever_metrics import RetrieverMetrics
 
@@ -581,36 +580,14 @@ class Metrics:
         else:
             raise ValueError(f"Invalid qrel: {qrel}. Must be a known key or a path to qrels.txt.")
 
-        results = {}
-
-        trec_file_path = write_trec_run(self.generate_trec_format(use_reordered))
-
-        # Path to the TREC qrels file (ground-truth relevance file)
-        # Ensure `trec_eval` is installed and accessible
-        trec_eval_cmd = [sys.executable, "-m", "pyserini.eval.trec_eval", "-c", "-m"]
-
-        for k in ndcg_cuts:
-            cmd = [*trec_eval_cmd, f"ndcg_cut.{k}", os.fspath(qrel_path), trec_file_path]
-
-            output = self.run_trec_eval(cmd)
-            results[f"ndcg@{k}"] = output
-
-        for k in map_cuts:
-            cmd = [*trec_eval_cmd, f"map_cut.{k}", os.fspath(qrel_path), trec_file_path]
-
-            output = self.run_trec_eval(cmd)
-            results[f"map@{k}"] = output
-
-        for k in mrr_cuts:
-            cmd = [*trec_eval_cmd, "recip_rank", "-M", str(k), os.fspath(qrel_path), trec_file_path]
-
-            output = self.run_trec_eval(cmd)
-            results[f"mrr@{k}"] = output
-
-        # Clean up temporary file
-        os.remove(trec_file_path)
-
-        return results
+        return evaluate_trec_run(
+            self.generate_trec_format(use_reordered),
+            qrel_path,
+            ndcg_cuts=ndcg_cuts,
+            map_cuts=map_cuts,
+            mrr_cuts=mrr_cuts,
+            run_command=self.run_trec_eval,
+        )
 
     def run_trec_eval(self, command):
         """

@@ -1,5 +1,8 @@
 import math
+import os
+import sys
 import tempfile
+from pathlib import Path
 
 
 def trec_scores(contexts, *, reordered):
@@ -27,8 +30,20 @@ def trec_scores(contexts, *, reordered):
     return ranks
 
 
-def write_trec_run(run: str) -> str:
-    """Create the temporary run file only after all scores have been validated."""
-    with tempfile.NamedTemporaryFile(delete=False, mode="w") as trec_file:
-        trec_file.write(run)
-        return trec_file.name
+def evaluate_trec_run(run: str, qrel_path, *, ndcg_cuts, map_cuts, mrr_cuts, run_command):
+    """Evaluate all cutoffs against one run, then clean up even if interrupted."""
+    base = [sys.executable, "-m", "pyserini.eval.trec_eval", "-c", "-m"]
+    results = {}
+    with tempfile.TemporaryDirectory(prefix="rankify-") as directory:
+        run_path = Path(directory) / "run.trec"
+        # Close the file before starting the evaluator so it can reopen it on Windows.
+        run_path.write_text(run, encoding="utf-8")
+        paths = [os.fspath(qrel_path), os.fspath(run_path)]
+
+        for k in ndcg_cuts:
+            results[f"ndcg@{k}"] = run_command([*base, f"ndcg_cut.{k}", *paths])
+        for k in map_cuts:
+            results[f"map@{k}"] = run_command([*base, f"map_cut.{k}", *paths])
+        for k in mrr_cuts:
+            results[f"mrr@{k}"] = run_command([*base, "recip_rank", "-M", str(k), *paths])
+    return results
