@@ -315,10 +315,12 @@ class DiverDenseRetriever(BaseRetriever):
         # Original HF Contriever
         all_embeddings = []
         batch_size = self.encode_batch_size
+        # The default limit (2048) is above Contriever's 512 tokens.
+        max_length = min(max_length, self.tokenizer.model_max_length)
         
         for i in tqdm(range(0, len(texts), batch_size), desc="Encoding Contriever"):
             batch_texts = texts[i:i+batch_size]
-            inputs = self.tokenizer(batch_texts, padding=True, truncation=True, return_tensors='pt')
+            inputs = self.tokenizer(batch_texts, padding=True, truncation=True, max_length=max_length, return_tensors='pt')
             inputs = {k: v.to(self.device) for k, v in inputs.items()}
             
             with torch.no_grad():
