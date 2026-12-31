@@ -72,6 +72,8 @@ class TWOLAR(BaseRanking):
         self.api_key = api_key
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.batch_size = kwargs.get("batch_size", 8)
+        if self.batch_size <= 0:
+            raise ValueError("batch_size must be positive")
         self.max_length = kwargs.get("max_length", 500)
         self.score_strategy = kwargs.get("score_strategy", "difference")
 
@@ -93,26 +95,16 @@ class TWOLAR(BaseRanking):
 
         for document in tqdm(documents, desc="Reranking Documents"):
             query = document.question.question
-            contexts = [ctx.text for ctx in document.contexts]
+            contexts = copy.deepcopy(document.contexts)
+            for start in range(0, len(contexts), self.batch_size):
+                batch = contexts[start : start + self.batch_size]
+                features = self._prepare_inputs(query, [ctx.text for ctx in batch])
+                scores = self.get_score(self._inference(features)).tolist()
+                for ctx, score in zip(batch, scores, strict=True):
+                    ctx.score = score
 
-            # Encode the inputs
-            input_features = self._prepare_inputs(query, contexts)
-
-            # Perform inference
-            logits = self._inference(input_features)
-
-            # Compute scores
-            scores = self.get_score(logits).tolist()
-
-            # Assign scores to contexts and sort
-            copy_context = copy.deepcopy(document.contexts)
-            for i, context in enumerate(copy_context):
-                context.score = scores[i]
-            
-            ranked_contexts = sorted(copy_context, key=lambda ctx: ctx.score, reverse=True)
-
-            document.reorder_contexts = ranked_contexts
-            #reranked_documents.append(document)
+            contexts.sort(key=lambda ctx: ctx.score, reverse=True)
+            document.reorder_contexts = contexts
 
         return documents
 
