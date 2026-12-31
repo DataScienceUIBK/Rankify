@@ -67,12 +67,12 @@ class TransformerRanker(BaseRanking):
             api_key (str, optional): API key if required (default: None).
             **kwargs: Additional parameters:
                 - batch_size (int, optional): Batch size for inference (default: `16`).
-                - device (str, optional): Device (`"cpu"`, `"cuda"`, `"auto"`). Default is `"cuda"`.
+                - device (str, optional): Device (`"cpu"`, `"cuda"`, `"auto"`). Defaults to CUDA when it is available, otherwise CPU.
                 - dtype (torch.dtype, optional): Data type for inference (`torch.float32` or `torch.bfloat16`).
                 - trust_remote_code (bool, optional): Allow the model repository to run its own code.
                   Defaults to `True` only for built-in models that need it (see `rankify.utils.remote_code`).
         """
-        device = kwargs.get("device", "cuda")
+        device = kwargs.get("device") or None
         self.device = get_device(device)
         self.dtype = get_dtype( kwargs.get("dtype", torch.float32), self.device)
         self.trust_remote_code = resolve_trust_remote_code(model_name, kwargs.get("trust_remote_code"))
