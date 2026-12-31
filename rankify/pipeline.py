@@ -72,14 +72,12 @@ class Pipeline:
         "rerank": {
             "retriever": "bm25",
             "reranker": "flashrank",
-            "reranker_model": "ms-marco-MiniLM-L-12-v2",
             "n_docs": 100,
             "top_k": 10,
         },
         "rag": {
             "retriever": "bm25",
             "reranker": "flashrank",
-            "reranker_model": "ms-marco-MiniLM-L-12-v2",
             "generator": "basic-rag",
             "generator_model": "gpt-4o-mini",
             "generator_backend": "openai",
@@ -99,7 +97,7 @@ class Pipeline:
         generator_model: Optional[str] = None,
         generator_backend: Optional[str] = None,
         n_docs: int = 100,
-        top_k: int = 10,
+        top_k: Optional[int] = None,
         index_type: str = "wiki",
         index_folder: Optional[str] = None,
         **kwargs,
@@ -113,11 +111,11 @@ class Pipeline:
             reranker: Reranker method (flashrank, monot5, rankgpt, etc.)
             generator: RAG method (basic-rag, chain-of-thought-rag, etc.)
             retriever_model: Specific retriever model name
-            reranker_model: Specific reranker model name
+            reranker_model: Specific reranker model name (default: depends on the reranker)
             generator_model: LLM model name for generation
             generator_backend: LLM backend (openai, azure, litellm, etc.)
             n_docs: Number of documents to retrieve
-            top_k: Number of top documents to use for generation
+            top_k: Number of top documents to use for generation (default: 5 for "rag", otherwise 10)
             index_type: Index type (wiki, custom, etc.)
             index_folder: Path to custom index
             **kwargs: Additional configuration
@@ -134,11 +132,11 @@ class Pipeline:
             "reranker": reranker or defaults.get("reranker"),
             "generator": generator or defaults.get("generator"),
             "retriever_model": retriever_model,
-            "reranker_model": reranker_model or defaults.get("reranker_model"),
+            "reranker_model": reranker_model,
             "generator_model": generator_model or defaults.get("generator_model"),
             "generator_backend": generator_backend or defaults.get("generator_backend"),
             "n_docs": n_docs,
-            "top_k": top_k,
+            "top_k": defaults.get("top_k", 10) if top_k is None else top_k,
             "index_type": index_type,
             "index_folder": index_folder,
             **kwargs,

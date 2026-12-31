@@ -85,3 +85,11 @@ def test_every_query_and_document_is_limited():
     pipeline(["First?", "Third?"], documents)
 
     assert pipeline._generator.seen == [[["3"], ["3"]], [["3"], ["3"]]]
+
+
+@pytest.mark.parametrize(
+    "task, arguments, expected",
+    [("rag", {}, 5), ("rag", {"top_k": 8}, 8), ("rerank", {}, 10), ("search", {}, 10)],
+)
+def test_top_k_defaults_to_the_value_of_the_task(task, arguments, expected):
+    assert Pipeline(task, **arguments).config["top_k"] == expected

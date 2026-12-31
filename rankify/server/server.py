@@ -143,7 +143,7 @@ class RankifyServer:
             reranker: Reranker method
             generator: RAG method (None for search-only)
             retriever_model: Specific retriever model
-            reranker_model: Specific reranker model
+            reranker_model: Specific reranker model (default: depends on the reranker)
             generator_model: LLM model for generation
             generator_backend: LLM backend
             index_type: Index type
@@ -160,7 +160,7 @@ class RankifyServer:
             "reranker": reranker,
             "generator": generator,
             "retriever_model": retriever_model,
-            "reranker_model": reranker_model or "ms-marco-MiniLM-L-12-v2",
+            "reranker_model": reranker_model,
             "generator_model": generator_model,
             "generator_backend": generator_backend,
             "index_type": index_type,
