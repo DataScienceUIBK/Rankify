@@ -27,6 +27,7 @@ class MonoBERT(BaseRanking):
         use_amp (bool): Whether to use **Automatic Mixed Precision (AMP)** for **faster inference**.
         model (AutoModelForSequenceClassification): The **pretrained MonoBERT model** for reranking.
         tokenizer (AutoTokenizer): The **tokenizer** for MonoBERT.
+        batch_size (int): Maximum number of query-passage pairs per forward pass.
 
     Example:
         ```python
@@ -61,12 +62,16 @@ class MonoBERT(BaseRanking):
             model_name (str, optional): The **name of the pretrained MonoBERT model** 
                 (default: `"castorini/monobert-large-msmarco"`).
             api_key (str, optional): **Not used**, but included for framework consistency.
-            kwargs (dict): Additional parameters such as `use_amp` for **mixed precision inference**.
+            kwargs (dict): Optional `use_amp` for mixed precision and `batch_size`
+                for scoring multiple passages at once (default: 1).
         """
         self.method = method
         self.model_name = model_name or "castorini/monobert-large-msmarco"
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.use_amp = kwargs.get("use_amp", False)
+        self.batch_size = kwargs.get("batch_size", 1)
+        if not isinstance(self.batch_size, int) or self.batch_size <= 0:
+            raise ValueError("batch_size must be a positive integer")
         self.model = self.get_model(self.model_name)
         self.tokenizer = self.get_tokenizer()
 
@@ -113,27 +118,25 @@ class MonoBERT(BaseRanking):
             query = document.question.question
             contexts = deepcopy(document.contexts)
 
-            # Rescore contexts using MonoBERT
-            for context in contexts:
-                inputs = self.tokenizer.encode_plus(
-                    query,
-                    context.text,
+            for start in range(0, len(contexts), self.batch_size):
+                batch = contexts[start : start + self.batch_size]
+                inputs = self.tokenizer(
+                    [query] * len(batch),
+                    [context.text for context in batch],
                     max_length=512,
                     truncation=True,
+                    padding=True,
                     return_token_type_ids=True,
-                    return_tensors="pt"
-                )
+                    return_attention_mask=True,
+                    return_tensors="pt",
+                ).to(self.device)
                 with autocast(enabled=self.use_amp):
-                    input_ids = inputs["input_ids"].to(self.device)
-                    token_type_ids = inputs["token_type_ids"].to(self.device)
-                    outputs = self.model(input_ids, token_type_ids=token_type_ids, return_dict=False)
-                    logits = outputs[0]
-
-                    # Handle binary and multi-class classification
+                    logits = self.model(**inputs, return_dict=False)[0]
                     if logits.size(1) > 1:
-                        context.score = torch.nn.functional.log_softmax(logits, dim=1)[0, -1].item()
-                    else:
-                        context.score = logits.item()
+                        logits = torch.nn.functional.log_softmax(logits, dim=1)
+
+                for context, score in zip(batch, logits[:, -1].tolist()):
+                    context.score = score
 
             # Sort contexts by score in descending order
             ranked_contexts = sorted(contexts, key=lambda ctx: ctx.score, reverse=True)
