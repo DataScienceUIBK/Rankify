@@ -28,7 +28,9 @@ class PRPReranker(BaseRanking):
 
     Two comparison modes are available:
 
-    * ``'allpairs'`` – compare every ordered pair (O(N²) LLM calls).
+    * ``'allpairs'`` – compare every ordered pair (O(N²) LLM calls).  When that
+        needs more than ``max_pairs`` calls, sliding-window passes (PRP-Sliding-K
+        in the paper) are used instead.
     * ``'bubblesort'`` – O(N²) comparisons in the worst case; faster for large
         sets when documents are partially ordered.
 
@@ -47,7 +49,7 @@ class PRPReranker(BaseRanking):
         api_key (str, optional): API key when ``method='prp-api'``.
         mode (str): ``'allpairs'`` (default) or ``'bubblesort'``.
         max_pairs (int): Maximum pairwise comparisons per query (allpairs only).
-            Defaults to 100.
+            Defaults to 100, which covers all pairs of up to 10 passages.
         api_endpoint (str, optional): OpenAI-compatible API base URL.
         device (str, optional): ``'cpu'`` or ``'cuda'``.  Auto-detected when
             not supplied.
@@ -173,17 +175,36 @@ class PRPReranker(BaseRanking):
     def _rank_allpairs(self, query: str, contexts: List[Context]) -> List[Context]:
         """All-pairs tournament ranking."""
         n = len(contexts)
+        # Limit comparisons if max_pairs is set
+        if self.max_pairs and n * (n - 1) > self.max_pairs:
+            return self._rank_sliding(query, contexts)
         wins = [0] * n
         pairs = [(i, j) for i in range(n) for j in range(n) if i != j]
-        # Limit comparisons if max_pairs is set
-        if self.max_pairs and len(pairs) > self.max_pairs:
-            import random
-            pairs = random.sample(pairs, self.max_pairs)
         for i, j in pairs:
             if self._compare(query, contexts[i].text, contexts[j].text):
                 wins[i] += 1
         ranked = sorted(range(n), key=lambda k: wins[k], reverse=True)
         return [contexts[k] for k in ranked]
+
+    def _rank_sliding(self, query: str, contexts: List[Context]) -> List[Context]:
+        """
+        Sliding-window ranking (PRP-Sliding-K) with at most ``max_pairs`` comparisons.
+
+        Each pass goes from the end of the list to the front, compares neighbours and
+        moves the preferred one up, so the first pass fills rank 1, the second rank 2,
+        and so on.  A pass that no longer fits in the budget starts closer to the front.
+        """
+        docs = list(contexts)
+        remaining = self.max_pairs
+        for top in range(len(docs) - 1):
+            start = min(len(docs) - 1, top + remaining)
+            for j in range(start, top, -1):
+                if not self._compare(query, docs[j - 1].text, docs[j].text):
+                    docs[j - 1], docs[j] = docs[j], docs[j - 1]
+            remaining -= start - top
+            if remaining <= 0:
+                break
+        return docs
 
     def _rank_bubblesort(self, query: str, contexts: List[Context]) -> List[Context]:
         """Bubble-sort based ranking (O(N log N) comparisons)."""
