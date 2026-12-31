@@ -6,6 +6,7 @@ from typing import List,Optional,Dict
 import os
 from tqdm import tqdm
 import csv
+from itertools import chain
 
 class Question:
     """
@@ -397,7 +398,7 @@ class Dataset:
         return self.id_to_text_title
     def update_contexts_from_passages(self) -> None:
         """
-        Updates the text and title fields of contexts in all documents using the passages TSV file.
+        Restores text and titles for both retrieved and reranked contexts from the passages TSV.
         If the TSV file is not already cached, it will be downloaded.
 
         Raises:
@@ -421,9 +422,13 @@ class Dataset:
         
         # Update contexts in all documents
         for document in tqdm(self.documents, desc="Retreive Text and Title for documents", unit="doc"):
-            for context in document.contexts:
-                if context.id in id_to_text_title:
-                    context_data = id_to_text_title[context.id]
+            for context in chain(document.contexts or (), document.reorder_contexts or ()):
+                # DPR can store numeric IDs as strings. Keep the original ID for export.
+                passage_id = context.id
+                if isinstance(passage_id, str) and passage_id.isdecimal():
+                    passage_id = int(passage_id)
+                context_data = id_to_text_title.get(passage_id)
+                if context_data is not None:
                     context.text = context_data["text"]
                     context.title = context_data["title"]
                     
