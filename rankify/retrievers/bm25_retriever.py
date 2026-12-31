@@ -35,18 +35,13 @@ class BM25Retriever(BaseRetriever):
         self.searcher = self._initialize_searcher()
         self.rev_id_mapping = self._load_reverse_mapping()
     def _load_reverse_mapping(self):
-        # prefer explicit reverse file; fall back to inverting id_mapping.json
-        base = self.index_path
-        rev_path = os.path.join(base, "id_mapping_rev.json")
-        fwd_path = os.path.join(base, "id_mapping.json")
+        # LuceneIndexer keeps the original ids as docids, so its id_mapping.json
+        # must not be applied to them. Only an explicit reverse file renames ids.
+        rev_path = os.path.join(self.index_path, "id_mapping_rev.json")
         m = {}
         if os.path.exists(rev_path):
             with open(rev_path, "r", encoding="utf-8") as f:
                 m = json.load(f)                     # { "123": "orig_id" }
-        elif os.path.exists(fwd_path):
-            with open(fwd_path, "r", encoding="utf-8") as f:
-                fwd = json.load(f)                   # { "orig_id": 123 }
-            m = {str(v): k for k, v in fwd.items()}  # ensure string keys
         return m
     def _initialize_searcher(self) -> LuceneSearcher:
         """Initialize Lucene searcher."""
