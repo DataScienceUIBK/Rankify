@@ -1,98 +1,74 @@
-
 import warnings
-
-# Attempt to import vllm, but do not raise an error if it's missing
-try:
-    from vllm import LLM, SamplingParams, RequestOutput
-    VLLM_AVAILABLE = True
-except ModuleNotFoundError:
-    warnings.warn("vLLM is not installed. `FirstModelReranker`, `LiT5ScoreReranker`, `LiT5DistillReranker`, `VicunaReranker`, and `ZephyrReranker` will not be available.", UserWarning)
-    VLLM_AVAILABLE = False
+from collections import UserDict
+from importlib import import_module
+from importlib.util import find_spec
 
 
-from rankify.models.upr import UPR
-from rankify.models.rankgpt import RankGPT
-from rankify.models.flashrank import FlashRanker
-from rankify.models.rankt5 import RankT5
-from rankify.models.listt5 import ListT5
-from rankify.models.inranker import InRanker
-from rankify.models.apiranker import APIRanker
-from rankify.models.transformer_ranker import TransformerRanker
-from rankify.models.llm_layerwise_ranker import LLMLayerWiseRanker
-from rankify.models.monot5 import MonoT5
-#from rankify.models.first_reranker import FirstModelReranker
-#from rankify.models.lit5_reranker import LiT5DistillReranker
-#from rankify.models.lit5_reranker import LiT5ScoreReranker
-#from rankify.models.vicuna_reranker import VicunaReranker
-#from rankify.models.zephyr_reranker import ZephyrReranker
-from rankify.models.blender_reranker import BlenderReranker
-from rankify.models.splade_reranker import SpladeReranker
-from rankify.models.sentence_transformer_reranker import SentenceTransformerReranker
-from rankify.models.colbert_ranker import ColBERTReranker
-from rankify.models.monobert import MonoBERT
-from rankify.models.llm2vec_reranker import LLM2VecReranker
-from rankify.models.twolar import TWOLAR
-from rankify.models.duot5 import DuoT5
-from rankify.models.echorank import EchoRankReranker
-from rankify.models.incontext_reranker import InContextReranker
-from rankify.models.rankllama_reranker import RankLLaMAReranker
-from rankify.models.dear_reranker import DeARReranker
-from rankify.models.prp_reranker import PRPReranker
-from rankify.models.tart_reranker import TARTReranker
-from rankify.models.rankgemma_reranker import RankGemmaReranker
-from rankify.models.rankmistral_reranker import RankMistralReranker
+class RerankerMap(UserDict):
+    """Maps a method to its reranker class, and imports the class only when it is looked up.
+
+    Some rerankers need packages that a basic installation does not have. They must not
+    keep the other rerankers from loading.
+    """
+
+    def __getitem__(self, method):
+        reranker = super().__getitem__(method)
+        if not isinstance(reranker, str):
+            return reranker
+
+        module, name = reranker.split(".")
+        try:
+            return getattr(import_module(f"rankify.models.{module}"), name)
+        except ModuleNotFoundError as error:
+            raise ImportError(
+                f"Reranking method '{method}' needs the package '{error.name}'. "
+                'Install the reranking packages with: pip install "rankify[reranking]"'
+            ) from error
 
 
-# Conditionally import FirstModelReranker only if vLLM is available
-if VLLM_AVAILABLE:
-    from rankify.models.first_reranker import FirstModelReranker
-    from rankify.models.lit5_reranker import LiT5DistillReranker
-    from rankify.models.lit5_reranker import LiT5ScoreReranker
-    from rankify.models.vicuna_reranker import VicunaReranker
-    from rankify.models.zephyr_reranker import ZephyrReranker
+# method: "module in rankify.models.class"
+METHOD_MAP = RerankerMap({
+    "upr": "upr.UPR",
+    "rankgpt-api": "rankgpt.RankGPT",
+    "rankgpt": "rankgpt.RankGPT",
+    "flashrank": "flashrank.FlashRanker",
+    "monot5": "monot5.MonoT5",
+    "rankt5": "rankt5.RankT5",
+    "listt5": "listt5.ListT5",
+    "inranker": "inranker.InRanker",
+    "apiranker": "apiranker.APIRanker",
+    "transformer_ranker": "transformer_ranker.TransformerRanker",
+    "llm_layerwise_ranker": "llm_layerwise_ranker.LLMLayerWiseRanker",
+    "blender_reranker": "blender_reranker.BlenderReranker",
+    "splade_reranker": "splade_reranker.SpladeReranker",
+    "sentence_transformer_reranker": "sentence_transformer_reranker.SentenceTransformerReranker",
+    "colbert_ranker": "colbert_ranker.ColBERTReranker",
+    "monobert": "monobert.MonoBERT",
+    "llm2vec": "llm2vec_reranker.LLM2VecReranker",
+    "twolar": "twolar.TWOLAR",
+    "echorank": "echorank.EchoRankReranker",
+    "duot5": "duot5.DuoT5",
+    "rankllama": "rankllama_reranker.RankLLaMAReranker",
+    "dear_reranker": "dear_reranker.DeARReranker",
+    "incontext_reranker": "incontext_reranker.InContextReranker",
+    "prp": "prp_reranker.PRPReranker",
+    "prp-api": "prp_reranker.PRPReranker",
+    "tart": "tart_reranker.TARTReranker",
+    "rankgemma": "rankgemma_reranker.RankGemmaReranker",
+    "rankmistral": "rankmistral_reranker.RankMistralReranker",
+})
 
-METHOD_MAP ={
-    # Existing reranking methods
-    'upr': UPR,
-    'rankgpt-api':RankGPT,
-    'rankgpt':RankGPT,
-    'flashrank' : FlashRanker,
-    'monot5': MonoT5,
-    'rankt5': RankT5,
-    'listt5': ListT5,
-    'inranker': InRanker,
-    'apiranker': APIRanker,
-    'transformer_ranker': TransformerRanker,
-    'llm_layerwise_ranker':LLMLayerWiseRanker,
-    #'first_ranker':FirstModelReranker,
-    #'lit5dist': LiT5DistillReranker,
-    #'lit5score': LiT5ScoreReranker,
-    #'vicuna_reranker': VicunaReranker,
-    #'zephyr_reranker': ZephyrReranker,
-    'blender_reranker': BlenderReranker,
-    'splade_reranker': SpladeReranker,
-    'sentence_transformer_reranker': SentenceTransformerReranker,
-    'colbert_ranker': ColBERTReranker,
-    'monobert': MonoBERT,
-    'llm2vec': LLM2VecReranker,
-    'twolar':TWOLAR,
-    'echorank':EchoRankReranker,
-    'duot5': DuoT5,
-    'rankllama': RankLLaMAReranker,
-    'dear_reranker': DeARReranker,
-    'incontext_reranker': InContextReranker,
-    'prp': PRPReranker,
-    'prp-api': PRPReranker,
-    'tart': TARTReranker,
-    'rankgemma': RankGemmaReranker,
-    'rankmistral': RankMistralReranker,
+# These are only available when vLLM is installed
+VLLM_METHODS = {
+    "first_ranker": "first_reranker.FirstModelReranker",
+    "lit5dist": "lit5_reranker.LiT5DistillReranker",
+    "lit5score": "lit5_reranker.LiT5ScoreReranker",
+    "vicuna_reranker": "vicuna_reranker.VicunaReranker",
+    "zephyr_reranker": "zephyr_reranker.ZephyrReranker",
 }
 
-
-# Only add `first_ranker` if `FirstModelReranker` is available
+VLLM_AVAILABLE = find_spec("vllm") is not None
 if VLLM_AVAILABLE:
-    METHOD_MAP['first_ranker'] = FirstModelReranker
-    METHOD_MAP['lit5dist']= LiT5DistillReranker
-    METHOD_MAP['lit5score']= LiT5ScoreReranker
-    METHOD_MAP['vicuna_reranker']=  VicunaReranker
-    METHOD_MAP['zephyr_reranker']=  ZephyrReranker
+    METHOD_MAP.update(VLLM_METHODS)
+else:
+    warnings.warn("vLLM is not installed. `FirstModelReranker`, `LiT5ScoreReranker`, `LiT5DistillReranker`, `VicunaReranker`, and `ZephyrReranker` will not be available.", UserWarning)
