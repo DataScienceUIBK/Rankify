@@ -1,5 +1,4 @@
 import llm_blender
-from llm_blender.gpt_eval.utils import get_ranks_from_scores
 from rankify.models.base import BaseRanking
 from rankify.dataset.dataset import Document
 from typing import List
@@ -125,17 +124,22 @@ class BlenderReranker(BaseRanking):
 
         # Perform reranking
         scores = self.blender.rank([input_text], [candidate_texts], return_scores=True, disable_tqdm=True)
-        ranks =get_ranks_from_scores(scores)
+        candidate_scores = scores[0] if len(scores) else []
 
-        if ranks.size == 0 or len(ranks[0]) != len(candidate_texts):
+        if len(candidate_scores) != len(candidate_texts):
             raise ValueError("Invalid ranks returned from LLM-Blender.")
 
-        # Map ranks to contexts
+        # scores[0][i] belongs to candidate i. A rank value is not a candidate index.
+        order = sorted(
+            range(len(candidate_texts)),
+            key=lambda i: float(candidate_scores[i]),
+            reverse=True,
+        )
         contexts = copy.deepcopy(document.contexts)
         ranked_contexts = []
-        for score, idx in zip(scores[0], ranks[0]):
-            ctx= contexts[idx-1]
-            ctx.score= score
+        for idx in order:
+            ctx = contexts[idx]
+            ctx.score = float(candidate_scores[idx])
             ranked_contexts.append(ctx)
 
 
