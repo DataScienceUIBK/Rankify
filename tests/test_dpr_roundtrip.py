@@ -63,3 +63,41 @@ def test_default_export_omits_reranking_and_text(tmp_path):
     assert "reranked_ctxs" not in entry
     assert "text" not in entry["ctxs"][0]
     assert Dataset.load_dataset(str(path))[0].reorder_contexts is None
+
+
+@pytest.fixture
+def dataset_with_passages(tmp_path):
+    passages = tmp_path / "passages.tsv"
+    passages.write_text("id\ttext\ttitle\n1\tone\tA\n2\ttwo\tB\n", encoding="utf-8")
+    dataset = Dataset("bm25", "example")
+    dataset.PASSAGES_FILE = str(passages)
+    return dataset
+
+
+@pytest.mark.parametrize("first_id,second_id", [("1", 2), (1, "2")])
+def test_restore_passages_for_both_rankings(tmp_path, dataset_with_passages, first_id, second_id):
+    path = tmp_path / "run.jsonl"
+    first = Context(id=first_id, score=0.9)
+    second = Context(id=second_id, score=0.8)
+    doc = Document(Question("q"), Answer(["a"]), [first, second])
+    doc.reorder_contexts = [second, first]
+    Dataset.save_documents([doc], str(path), save_reranked=True)
+
+    # At depth one, the reranked passage isn't in the retrieved list.
+    dataset = dataset_with_passages
+    dataset.documents = Dataset.load_dataset(path, n_docs=1)
+    dataset.update_contexts_from_passages()
+
+    (loaded,) = dataset.documents
+    (retrieved,) = loaded.contexts
+    (reranked,) = loaded.reorder_contexts
+    assert (retrieved.id, retrieved.score, retrieved.text, retrieved.title) == (first_id, 0.9, "one", "A")
+    assert (reranked.id, reranked.score, reranked.text, reranked.title) == (second_id, 0.8, "two", "B")
+
+
+def test_restore_passages_leaves_unmatched_contexts_intact(dataset_with_passages):
+    contexts = [Context(id=key, text="keep", title="title") for key in (None, "doc-1", "9")]
+    dataset = dataset_with_passages
+    dataset.documents = [Document(Question("q"), Answer(["a"]), contexts)]
+    dataset.update_contexts_from_passages()
+    assert [(ctx.text, ctx.title) for ctx in contexts] == [("keep", "title")] * 3
