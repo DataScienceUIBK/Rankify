@@ -146,15 +146,16 @@ class Pipeline:
         self._retriever = None
         self._reranker = None
         self._generator = None
-        self._initialized = False
     
     def _initialize(self):
-        """Lazy initialization of components."""
-        if self._initialized:
-            return
-        
-        # Initialize retriever
-        if self.config["retriever"]:
+        """Start all components of the task."""
+        self._initialize_retriever()
+        self._initialize_reranker()
+        self._initialize_generator()
+    
+    def _initialize_retriever(self):
+        """Start the retriever, unless it is running already."""
+        if self._retriever is None and self.config["retriever"]:
             from rankify.retrievers.retriever import Retriever
             retriever_kwargs = {
                 "method": self.config["retriever"],
@@ -167,17 +168,19 @@ class Pipeline:
                 retriever_kwargs["encoder_name"] = self.config["retriever_model"]
             
             self._retriever = Retriever(**retriever_kwargs)
-        
-        # Initialize reranker
-        if self.config["reranker"] and self.task in ["rerank", "rag"]:
+    
+    def _initialize_reranker(self):
+        """Start the reranker, unless it is running already or the task has none."""
+        if self._reranker is None and self.config["reranker"] and self.task in ["rerank", "rag"]:
             from rankify.models.reranking import Reranking
             self._reranker = Reranking(
                 method=self.config["reranker"],
                 model_name=self.config["reranker_model"],
             )
-        
-        # Initialize generator
-        if self.config["generator"] and self.task == "rag":
+    
+    def _initialize_generator(self):
+        """Start the generator, unless it is running already or the task has none."""
+        if self._generator is None and self.config["generator"] and self.task == "rag":
             from rankify.generator.generator import Generator
             self._generator = Generator(
                 method=self.config["generator"],
@@ -185,8 +188,6 @@ class Pipeline:
                 backend=self.config["generator_backend"],
                 n_contexts=self.config["top_k"],
             )
-        
-        self._initialized = True
     
     def __call__(
         self,
@@ -287,7 +288,7 @@ class Pipeline:
     
     def retrieve(self, query: str, n_docs: Optional[int] = None) -> List[Context]:
         """Retrieve documents for a query."""
-        self._initialize()
+        self._initialize_retriever()
         if not self._retriever:
             raise ValueError("No retriever configured")
         
@@ -306,7 +307,7 @@ class Pipeline:
         top_k: Optional[int] = None,
     ) -> List[Context]:
         """Rerank a list of contexts for a query."""
-        self._initialize()
+        self._initialize_reranker()
         if not self._reranker:
             raise ValueError("No reranker configured. Use task='rerank' or task='rag'")
         
@@ -339,7 +340,7 @@ class Pipeline:
         contexts: List[Union[str, Context]],
     ) -> str:
         """Generate an answer using RAG."""
-        self._initialize()
+        self._initialize_generator()
         if not self._generator:
             raise ValueError("No generator configured. Use task='rag'")
         

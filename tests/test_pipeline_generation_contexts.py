@@ -41,7 +41,6 @@ def make_pipeline(reranker, top_k):
     pipeline._retriever = FakeRetriever()
     pipeline._reranker = reranker
     pipeline._generator = RecordingGenerator()
-    pipeline._initialized = True
     return pipeline
 
 
