@@ -47,8 +47,30 @@ def test_other_rerankers_work_without_the_extra_packages(without_extras):
 def test_a_missing_package_is_named(without_extras, method, package):
     assert without_extras[method] == (
         f"Reranking method '{method}' needs the package '{package}'. "
-        'Install the reranking packages with: pip install "rankify[reranking]"'
+        'Install it with: pip install "rankify[reranking]"'
     )
+
+
+@pytest.mark.parametrize(
+    "missing, requirement",
+    [
+        ("peft", "rankify[reranking]"),  # comes with the extra
+        ("ftfy", "ftfy"),  # does not
+        ("fastchat", "fschat[model_worker]"),  # `pip install fastchat` is another project
+        ("fastchat.model", "fschat[model_worker]"),  # and this is what it leaves missing
+    ],
+)
+def test_the_hint_installs_the_missing_package(monkeypatch, missing, requirement):
+    from rankify.utils import pre_defined_methods
+
+    def import_module(name):
+        raise ModuleNotFoundError(f"No module named '{missing}'", name=missing)
+
+    monkeypatch.setattr(pre_defined_methods, "import_module", import_module)
+
+    with pytest.raises(ImportError) as error:
+        pre_defined_methods.RerankerMap({"some_method": "module.Class"})["some_method"]
+    assert str(error.value).endswith(f'pip install "{requirement}"')
 
 
 def test_every_method_names_an_existing_class():
