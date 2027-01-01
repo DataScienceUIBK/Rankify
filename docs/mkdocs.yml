@@ -29,6 +29,7 @@ nav:
           - Contriever Retriever: api/retrievers/contriever.md
           - Online Retriever: api/retrievers/online.md
           - HyDE Retriever: api/retrievers/hyde.md
+          - ExpandR Retriever: api/retrievers/expandr.md
       - Rerankers:
           - Reranking: api/rerankings/reranking.md
           - Base: api/rerankings/base.md
