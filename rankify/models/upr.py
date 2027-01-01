@@ -297,13 +297,18 @@ class UPR(BaseRanking):
             labels_view = padded_labels[i: i + shard_size]
 
             with torch.no_grad():
-                logits = model(input_ids= encoder_tensor_view).logits
-                shift_logits = logits[...,:-1,:].contiguous()
-                shift_labels = labels_view[..., 1:].contiguous()
-                loss_func = torch.nn.CrossEntropyLoss(reduction='none')
-                nll = loss_func(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
-                nll = nll.view(shift_labels.size())
-                avg_nll = torch.sum(nll, dim=1)
+                # Logit t predicts token t+1. Only the question and optional EOS
+                # need a vocabulary-sized loss calculation, not passage or padding.
+                targets = labels_view[:, 1:]
+                rows, positions = torch.where(targets != -100)
+                logits = model(input_ids=encoder_tensor_view).logits[rows, positions]
+                losses = torch.nn.functional.cross_entropy(
+                    logits, targets[rows, positions], reduction="none"
+                )
+                # Keep the original per-passage reduction, including masked zeros.
+                nll = losses.new_zeros(targets.shape)
+                nll[rows, positions] = losses
+                avg_nll = nll.sum(dim=1)
             sharded_nll_list.append(avg_nll)
 
         topk_scores,indexes = torch.topk(-torch.cat(sharded_nll_list),k=len(context_tensor))
