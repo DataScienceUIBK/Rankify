@@ -68,13 +68,16 @@ class Chunker:
             
         return combined_chunks
     def remove_links(self, text: str) -> str:
-        """Remove various types of links from text."""
+        """Remove various types of links from text, keeping the visible link text."""
+        # Keep the visible text. This has to happen before removing bare URLs,
+        # which would otherwise consume the closing parenthesis of Markdown links.
+        text = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', text)
+        text = re.sub(r'<a[^>]*>(.*?)</a>', r'\1', text, flags=re.IGNORECASE)
+
         patterns = [
             r'https?://[^\s<>"{}|\\^`\[\]]+',  # HTTP/HTTPS URLs
             r'www\.[^\s<>"{}|\\^`\[\]]+',      # www. links
             r'ftp://[^\s<>"{}|\\^`\[\]]+',     # FTP links
-            r'\[[^\]]*\]\([^)]*\)',            # Markdown links [text](url)
-            r'<a[^>]*>.*?</a>',                # HTML links
         ]
         
         for pattern in patterns:
