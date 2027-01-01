@@ -3,6 +3,13 @@ from collections import UserDict
 from importlib import import_module
 from importlib.util import find_spec
 
+# What to install for a missing package, where that is not simply the package's own name
+REQUIREMENTS = {
+    "fastchat": "fschat[model_worker]",
+    "llm_blender": "rankify[reranking]",
+    "peft": "rankify[reranking]",
+}
+
 
 class RerankerMap(UserDict):
     """Maps a method to its reranker class, and imports the class only when it is looked up.
@@ -20,9 +27,10 @@ class RerankerMap(UserDict):
         try:
             return getattr(import_module(f"rankify.models.{module}"), name)
         except ModuleNotFoundError as error:
+            package = error.name.partition(".")[0]
             raise ImportError(
                 f"Reranking method '{method}' needs the package '{error.name}'. "
-                'Install the reranking packages with: pip install "rankify[reranking]"'
+                f'Install it with: pip install "{REQUIREMENTS.get(package, package)}"'
             ) from error
 
 
