@@ -232,12 +232,10 @@ class Pipeline:
             documents = [doc]
         else:
             # Update query in first document
-            if documents and documents[0].question.question != query:
-                doc = Document(
-                    question=Question(query),
-                    answers=documents[0].answers if documents else Answer([]),
-                    contexts=documents[0].contexts if documents else [],
-                )
+            question = Question(query)
+            if documents and documents[0].question.question != question.question:
+                doc = copy.copy(documents[0])
+                doc.question = question
                 documents = [doc] + documents[1:]
         
         # Step 1: Retrieve
