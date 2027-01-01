@@ -10,6 +10,7 @@ import subprocess
 import os
 
 from ._trec import evaluate_trec_run, trec_scores
+from ._token_metrics import average_token_scores
 from ._validation import validate_prediction_count
 from .retriever_metrics import RetrieverMetrics
 
@@ -527,15 +528,12 @@ class Metrics:
             dict: Dictionary with **Exact Match, F1, Precision, Recall, Contains Match** scores.
         """
         data = type("Data", (object,), {"documents": self.documents, "predictions": predictions})()
-        metric_classes = [ExactMatch, F1Score, PrecisionScore, RecallScore, ContainsMatch]
-
-        results = {}
-        for metric_class in metric_classes:
-            metric = metric_class(self.config)
-            score, _ = metric.calculate_metric(data)
-            results.update(score)
-
+        results, _ = ExactMatch(self.config).calculate_metric(data)
+        results.update(average_token_scores(F1Score(self.config), data))
+        contains, _ = ContainsMatch(self.config).calculate_metric(data)
+        results.update(contains)
         return results
+
     def generate_trec_format(self, use_reordered= False):
         """
         Converts **Documents** into **TREC format** for evaluation.
