@@ -1122,6 +1122,7 @@ model = Reranking(method='rankgpt-api', model_name='gpt-3.5', api_key="gpt-api-k
 model = Reranking(method='rankgpt-api', model_name='gpt-4', api_key="gpt-api-key")
 model = Reranking(method='rankgpt-api', model_name='llamav3.1-8b', api_key="together-api-key")
 model = Reranking(method='rankgpt-api', model_name='claude-3-5', api_key="claude-api-key")
+model = Reranking(method='rankgpt-api', model_name='atlascloud-qwen', api_key="atlascloud-api-key")
 
 # RankT5
 model = Reranking(method='rankt5', model_name='rankt5-base')
