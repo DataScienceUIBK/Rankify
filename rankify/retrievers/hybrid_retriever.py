@@ -39,7 +39,8 @@ class RetrievalResult:
 def _context_key(ctx: Context) -> Tuple[str, Any]:
     """Prefer explicit IDs, including zero. Shared text prefixes are not unique."""
     if ctx.id is not None and ctx.id != "":
-        return ("id", ctx.id)
+        # BM25 returns every ID as a string, BGE and HyDE can return integers
+        return ("id", str(ctx.id))
     if ctx.text:
         return ("text", ctx.text)
     return ("context", id(ctx))

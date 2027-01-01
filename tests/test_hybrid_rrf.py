@@ -4,10 +4,11 @@ import importlib.util
 import math
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from rankify.dataset.dataset import Context
+from rankify.dataset.dataset import Answer, Context, Document, Question
 
 # The retrievers package imports optional search backends (e.g. Pyserini).
 # Load the fusion module directly so these algorithm tests run with core deps.
@@ -172,3 +173,29 @@ def test_weighted_fusion_counts_only_the_first_hit_per_retriever():
 
     assert [ctx.id for ctx in fused][:2] == ["a", "b"]
     assert {ctx.id: ctx.score for ctx in fused} == pytest.approx({"a": 1.0, "b": 0.64, "c": 0.0, "d": 0.0})
+
+
+@pytest.mark.parametrize("fusion", ["rrf", "weighted", "interleave"])
+def test_string_and_integer_ids_are_the_same_passage(fusion):
+    # A corpus with integer ids: BM25 returns them as strings, BGE as integers.
+    retriever = HybridRetriever(fusion=fusion)
+    retriever._initialized = True
+    retriever._sparse_retriever = SimpleNamespace(
+        retrieve=lambda _: [SimpleNamespace(contexts=[
+            Context(id=doc_id, text=f"passage {doc_id}", score=score)
+            for doc_id, score in [("7", 9.0), ("0", 8.0), ("3", 1.0)]
+        ])]
+    )
+    retriever._dense_retrievers = [SimpleNamespace(
+        retrieve=lambda _: [SimpleNamespace(contexts=[
+            Context(id=doc_id, text=f"passage {doc_id}", score=score)
+            for doc_id, score in [(0, 0.9), (5, 0.8), (3, 0.1)]
+        ])]
+    )]
+    document = Document(Question("Which passage?"), Answer([]), [])
+
+    fused = retriever.retrieve([document])[0].contexts
+
+    assert sorted(str(ctx.id) for ctx in fused) == ["0", "3", "5", "7"]
+    if fusion != "interleave":
+        assert str(fused[0].id) == "0"  # the only passage near the top of both lists
