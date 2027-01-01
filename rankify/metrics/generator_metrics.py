@@ -2,8 +2,9 @@
 from typing import Dict, List, Optional
 import warnings
 
+from ._token_metrics import average_token_scores
 from ._validation import validated_inputs
-from .base_metrics import ExactMatch, F1Score, PrecisionScore, RecallScore, ContainsMatch, BLEUScore
+from .base_metrics import ExactMatch, F1Score, ContainsMatch, BLEUScore
 from .ragas_bridge import RagasModels, build_ragas_dataset, run_ragas_eval
 
 
@@ -27,18 +28,10 @@ class GeneratorMetrics:
             "predictions": predictions
         })()
         
-        metrics = [
-            ExactMatch(self.config),
-            F1Score(self.config),
-            PrecisionScore(self.config),
-            RecallScore(self.config),
-            ContainsMatch(self.config),
-            BLEUScore(self.config)
-        ]
-        
-        out = {}
-        for m in metrics:
-            score, _ = m.calculate_metric(data)
+        out, _ = ExactMatch(self.config).calculate_metric(data)
+        out.update(average_token_scores(F1Score(self.config), data))
+        for metric in (ContainsMatch, BLEUScore):
+            score, _ = metric(self.config).calculate_metric(data)
             out.update(score)
         return out
 
