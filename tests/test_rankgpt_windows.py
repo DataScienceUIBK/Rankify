@@ -88,3 +88,14 @@ def test_atlascloud_qwen_preset_uses_atlas_gateway():
     assert ranker.url == "https://api.atlascloud.ai/v1"
     assert ranker.model_name == "qwen/qwen3.5-flash"
     assert str(ranker.model.client.base_url).rstrip("/") == "https://api.atlascloud.ai/v1"
+
+
+def test_martllm_deepseek_preset_uses_martllm_api():
+    from rankify.utils.pre_defind_models import HF_PRE_DEFIND_MODELS, URL
+
+    assert HF_PRE_DEFIND_MODELS["rankgpt-api"]["martllm-deepseek"] in URL
+    ranker = RankGPT(method="rankgpt-api", model_name="martllm-deepseek", api_key="test-key")
+
+    assert ranker.url == "https://api.martllm.com/v1"
+    assert ranker.model_name == "deepseek/deepseek-v4-flash"
+    assert str(ranker.model.client.base_url).rstrip("/") == "https://api.martllm.com/v1"

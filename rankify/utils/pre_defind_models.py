@@ -36,7 +36,8 @@ HF_PRE_DEFIND_MODELS ={
         'llamav3.1-8b':'llamav3.1-8b',
         'llamav3.1-70b':'llamav3.1-70b',
         'claude-3-5' : 'claude-3-5',
-        'atlascloud-qwen': 'atlascloud-qwen'
+        'atlascloud-qwen': 'atlascloud-qwen',
+        'martllm-deepseek': 'martllm-deepseek'
     },
     'rankgpt':{
         'llamav3.1-8b':'meta-llama/Meta-Llama-3.1-8B-Instruct',
@@ -302,6 +303,7 @@ URL ={
     'llamav3.1-8b' : {'url':'https://api.together.xyz/v1', 'model_name':'meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo', 'class':OpenaiClient },
     'llamav3.1-70b' :{'url': 'https://api.together.xyz/v1', 'model_name':'meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo', 'class':OpenaiClient },
     'atlascloud-qwen': {'url': 'https://api.atlascloud.ai/v1', 'model_name': 'qwen/qwen3.5-flash', 'class': OpenaiClient},
+    'martllm-deepseek': {'url': 'https://api.martllm.com/v1', 'model_name': 'deepseek/deepseek-v4-flash', 'class': OpenaiClient},
     'claude-3-5' :{'url': 'https://api.anthropic.com', 'model_name':'claude-3-5-sonnet-20241022', 'class': ClaudeClient},
     "cohere": {'url': "https://api.cohere.ai/v2/rerank" , 'model_name':"rerank-english-v3.0"},
     "jina": {'url': "https://api.jina.ai/v1/rerank" , 'model_name':"jina-reranker-v1-base-en"},
