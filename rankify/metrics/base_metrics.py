@@ -9,7 +9,7 @@ from collections import Counter
 import subprocess
 import os
 
-from ._trec import evaluate_trec_run, trec_scores
+from ._trec import evaluate_trec_run, trec_scores, validate_trec_ids
 from ._token_metrics import average_token_scores
 from ._validation import validate_prediction_count
 
@@ -548,6 +548,7 @@ class Metrics:
             name= "rankify"
         else:
             name="bm25"
+        validate_trec_ids(self.documents, use_reordered=use_reordered)
         for doc in self.documents:
             
             reordered = doc.reorder_contexts if use_reordered else None

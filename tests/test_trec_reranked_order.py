@@ -63,6 +63,52 @@ def test_trec_rejects_nan_unless_reranked(evaluator, scores):
 
 
 @pytest.mark.parametrize("evaluator", [Metrics, BaseMetrics, RetrieverMetrics])
+@pytest.mark.parametrize("missing_id", [None, "None"])
+def test_trec_rejects_missing_document_id(evaluator, missing_id):
+    # Document.__init__ stringifies a missing id to "None"; a raw None reaches
+    # the exporter from duck-typed documents. Either way the run would merge
+    # every id-less query into one fake query keyed "None".
+    contexts = [SimpleNamespace(id="p1", score=9.0)]
+    question = SimpleNamespace(question="Capital of France?")
+    doc = SimpleNamespace(id=missing_id, question=question, contexts=contexts, reorder_contexts=None)
+    metric = evaluator([doc])
+    export = metric._generate_trec if evaluator is RetrieverMetrics else metric.generate_trec_format
+
+    with pytest.raises(ValueError, match="document id") as excinfo:
+        export()
+    # The message names the document by position and question so it is easy to find.
+    assert "position 0" in str(excinfo.value)
+    assert "Capital of France?" in str(excinfo.value)
+
+
+@pytest.mark.parametrize("evaluator", [Metrics, BaseMetrics, RetrieverMetrics])
+@pytest.mark.parametrize("missing_id", [None, "None"])
+def test_trec_rejects_missing_context_id(evaluator, missing_id):
+    contexts = [SimpleNamespace(id=missing_id, score=9.0)]
+    question = SimpleNamespace(question="Capital of France?")
+    doc = SimpleNamespace(id="q1", question=question, contexts=contexts, reorder_contexts=None)
+    metric = evaluator([doc])
+    export = metric._generate_trec if evaluator is RetrieverMetrics else metric.generate_trec_format
+
+    with pytest.raises(ValueError, match="context id") as excinfo:
+        export()
+    assert "Capital of France?" in str(excinfo.value)
+
+
+@pytest.mark.parametrize("evaluator", [Metrics, BaseMetrics, RetrieverMetrics])
+def test_trec_rejects_missing_id_only_in_reordered_contexts(evaluator):
+    original = [SimpleNamespace(id="p1", score=9.0)]
+    reordered = [SimpleNamespace(id=None, score=9.0)]
+    doc = SimpleNamespace(id="q1", contexts=original, reorder_contexts=reordered)
+    metric = evaluator([doc])
+    export = metric._generate_trec if evaluator is RetrieverMetrics else metric.generate_trec_format
+
+    assert export() == "q1 Q0 p1 1 9.0 bm25"
+    with pytest.raises(ValueError, match="context id"):
+        export(use_reordered=True)
+
+
+@pytest.mark.parametrize("evaluator", [Metrics, BaseMetrics, RetrieverMetrics])
 def test_trec_breaks_score_ties_in_input_order(evaluator):
     # trec_eval would put Z ahead of A on equal scores, ignoring the rank column.
     contexts = [

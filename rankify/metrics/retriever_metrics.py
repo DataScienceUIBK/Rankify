@@ -3,7 +3,7 @@ from itertools import islice
 from typing import Dict, List, Optional
 import warnings
 
-from ._trec import evaluate_trec_run, trec_scores
+from ._trec import evaluate_trec_run, trec_scores, validate_trec_ids
 from ._validation import validated_inputs
 
 
@@ -56,6 +56,7 @@ class RetrieverMetrics:
     # ---------- TREC (kept from your Metrics) ----------
     def _generate_trec(self, use_reordered=False) -> str:
         name = "rankify" if use_reordered else "bm25"
+        validate_trec_ids(self.documents, use_reordered=use_reordered)
         rows = []
         for doc in self.documents:
             reordered = getattr(doc, "reorder_contexts", None) if use_reordered else None
