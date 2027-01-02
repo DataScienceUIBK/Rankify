@@ -176,19 +176,23 @@ class UPR(BaseRanking):
         if use_gpu:
             decoder_prefix_tensor = decoder_prefix_tensor.cuda()
         
-        decoder_prefix_tensor = torch.repeat_interleave(decoder_prefix_tensor,
-                                                        len(context_tensor),
-                                                        dim=0)
+        # Shift the shared question once, using the model's decoder start token.
+        # Passing labels to T5 would also compute an unused training loss.
+        decoder_ids = model.prepare_decoder_input_ids_from_labels(labels=decoder_prefix_tensor)
         shared_nll_list = []
         for i in range(0,len(context_tensor), shard_size):
             encoder_tensor_view = context_tensor[i:i+shard_size]
             attention_mask_view = attention_mask[i:i+shard_size]
-            decoder_tensor_view = decoder_prefix_tensor[i:i+shard_size]
+            batch_size = encoder_tensor_view.size(0)
+            decoder_tensor_view = decoder_prefix_tensor.expand(batch_size, -1)
 
             with torch.no_grad():
-                logits = model(input_ids = encoder_tensor_view, 
-                                    attention_mask=attention_mask_view,
-                                    labels=decoder_tensor_view).logits
+                logits = model(
+                    input_ids=encoder_tensor_view,
+                    attention_mask=attention_mask_view,
+                    decoder_input_ids=decoder_ids.expand(batch_size, -1),
+                    use_cache=False,
+                ).logits
             log_softmax = torch.nn.functional.log_softmax(logits,dim=-1)
             nll = - log_softmax.gather(2, decoder_tensor_view.unsqueeze(2)).squeeze(2)
 
