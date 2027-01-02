@@ -89,6 +89,7 @@ class HybridRetriever:
         index_type: str = "wiki",
         sparse_index_folder: Optional[str] = None,
         dense_index_folder: Optional[str] = None,
+        device: Optional[str] = None,
         **kwargs,
     ):
         """
@@ -106,6 +107,8 @@ class HybridRetriever:
             index_type: Index type (wiki, custom, etc.)
             sparse_index_folder: Path to sparse index
             dense_index_folder: Path to dense index
+            device: Optional device for dense retrievers that support it (e.g. "cpu").
+                When omitted, each backend keeps its own default.
             **kwargs: Additional configuration
         """
         self.sparse_method = sparse
@@ -116,6 +119,7 @@ class HybridRetriever:
         self.index_type = index_type
         self.sparse_index_folder = sparse_index_folder
         self.dense_index_folder = dense_index_folder
+        self.device = device
         self.kwargs = kwargs
         
         # Calculate number of retrievers
@@ -175,6 +179,8 @@ class HybridRetriever:
             if self.dense_index_folder:
                 dense_kwargs["index_folder"] = self.dense_index_folder
             
+            if self.device is not None:
+                dense_kwargs["device"] = self.device
             self._dense_retrievers.append(Retriever(**dense_kwargs))
         
         self._initialized = True
