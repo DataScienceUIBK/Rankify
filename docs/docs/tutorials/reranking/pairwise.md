@@ -65,6 +65,7 @@ reranker = Reranking(
 | gpt-4 | API | OpenAI GPT-4 |
 | claude-3-5 | API | Anthropic Claude |
 | atlascloud-qwen | API | Qwen via [Atlas Cloud](https://www.atlascloud.ai/docs) |
+| martllm-deepseek | API | DeepSeek V4 Flash via [MartLLM](https://martllm.com/docs) |
 
 ## InRanker
 

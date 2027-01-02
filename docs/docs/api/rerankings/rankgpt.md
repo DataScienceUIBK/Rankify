@@ -28,3 +28,25 @@ reranker = Reranking(
 
 Any other Atlas Cloud model can be used by passing its id with `endpoint`, e.g.
 `model_name="deepseek-ai/deepseek-v4-flash", endpoint="https://api.atlascloud.ai/v1"`.
+
+## MartLLM
+
+The `martllm-deepseek` preset sends requests to [MartLLM](https://martllm.com/docs)
+(`https://api.martllm.com/v1`, model `deepseek/deepseek-v4-flash`), an OpenAI-compatible
+API with one prepaid key for many open-weight chat models; get a key from
+[MartLLM keys](https://martllm.com/dashboard/keys).
+
+```python
+import os
+from rankify.models.reranking import Reranking
+
+reranker = Reranking(
+    method="rankgpt-api",
+    model_name="martllm-deepseek",
+    api_key=os.environ["MARTLLM_API_KEY"],
+)
+```
+
+Any other chat model listed at `https://api.martllm.com/v1/models` can be used by passing
+its id with `endpoint`, e.g.
+`model_name="meta-llama/llama-3.3-70b-instruct", endpoint="https://api.martllm.com/v1"`.
