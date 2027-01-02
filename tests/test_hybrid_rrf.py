@@ -199,3 +199,43 @@ def test_string_and_integer_ids_are_the_same_passage(fusion):
     assert sorted(str(ctx.id) for ctx in fused) == ["0", "3", "5", "7"]
     if fusion != "interleave":
         assert str(fused[0].id) == "0"  # the only passage near the top of both lists
+
+
+@pytest.fixture
+def retriever_calls(monkeypatch):
+    calls = []
+
+    def create_retriever(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(retrieve=lambda documents: [SimpleNamespace(contexts=[])])
+
+    monkeypatch.setitem(
+        sys.modules, "rankify.retrievers.retriever", SimpleNamespace(Retriever=create_retriever)
+    )
+    return calls
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda:1"])
+def test_hybrid_forwards_explicit_device_to_dense_retrievers(retriever_calls, device):
+    retriever = HybridRetriever(
+        dense=["bge", "contriever"], device=device,
+        sparse_index_folder="bm25-index", dense_index_folder="dense-index",
+    )
+    retriever.retrieve([Document(Question("Which passage?"), Answer([]), [])])
+
+    assert retriever_calls == [
+        {"method": "bm25", "n_docs": 100, "index_type": "wiki", "index_folder": "bm25-index"},
+        {"method": "bge", "n_docs": 100, "index_type": "wiki",
+         "index_folder": "dense-index", "device": device},
+        {"method": "contriever", "n_docs": 100, "index_type": "wiki",
+         "index_folder": "dense-index", "device": device},
+    ]
+
+
+def test_hybrid_leaves_backend_device_defaults_untouched(retriever_calls):
+    for kwargs in ({}, {"device": None}):
+        retriever = HybridRetriever(**kwargs)
+        retriever.retrieve([Document(Question("Which passage?"), Answer([]), [])])
+
+    assert len(retriever_calls) == 4
+    assert all("device" not in call for call in retriever_calls)

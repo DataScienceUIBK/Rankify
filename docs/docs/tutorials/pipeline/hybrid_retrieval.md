@@ -21,6 +21,10 @@ retriever = HybridRetriever(
 documents = retriever.retrieve(documents)
 ```
 
+On a machine without a GPU, pass `device="cpu"`. It is given to every dense
+retriever. Without it, each dense retriever uses its own default, which is
+`cuda` for BGE.
+
 ---
 
 ## Why Hybrid Retrieval?
